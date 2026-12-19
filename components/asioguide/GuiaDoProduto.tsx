@@ -56,6 +56,7 @@ import { ProvedorGuia } from "@asioguide/react";
 import { apiClient } from "@/lib/api/client";
 import { roleAtLeast } from "@/lib/auth/types";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { EVENTO_DE_ESTADO_DO_GUIA } from "@/app/app/ai/followups/_components/AbasDosFollowUps"; // [asioguide]
 
 /** A ponte do produto: emite o token 5.1 para a pessoa logada na organização ativa. */
 export const ROTA_DA_PONTE = "/api/v1/asioguide/sessao";
@@ -179,8 +180,20 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   ligacao.conexao = conexao;
   conexao.iniciar();
 
+  // [asioguide] As telas emitem `estado.mudou` como evento de janela (sem acoplar ao serviço);
+  // aqui ele vira evento do guia. O SDK já validou o evento contra o contrato antes de despachar.
+  const aoMudarEstado = (e: Event): void => {
+    try {
+      emitir((e as CustomEvent<Evento>).detail);
+    } catch (erro) {
+      aoErro(erro);
+    }
+  };
+  janela.addEventListener(EVENTO_DE_ESTADO_DO_GUIA, aoMudarEstado);
+
   return {
     encerrar() {
+      janela.removeEventListener(EVENTO_DE_ESTADO_DO_GUIA, aoMudarEstado);
       conexao.encerrar();
       desligarNavegador();
       fila.encerrar();
