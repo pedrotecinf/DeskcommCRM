@@ -728,6 +728,22 @@ const schema = z.object({
    * pessoa, com teto `manager`. Instalação fresca não precisa dela. Nunca vai a log.
    */
   MODULE_JWT_PRIVATE_KEY: z.string().optional().default(""),
+
+  // [asioguide] Guia do produto (modo Professor). TODAS opcionais com default vazio, no desenho de
+  // TENANT_PROVISIONING_SECRET: vazio = recurso desligado — `POST /api/v1/asioguide/sessao` responde
+  // 404 e os controles renderizam sem provedor, como uma instalação sem guia. `z.string()` cru e
+  // nunca `.url()`/`required()`: este arquivo lança no import, e uma variável de recurso opcional não
+  // pode derrubar todas as telas. Quem interpreta (e recusa valor torto) é a rota.
+  /** Identificador desta instalação no serviço AsioGuide (campo `instalacao` do token de sessão). */
+  ASIOGUIDE_INSTALACAO_ID: z.string().optional().default(""),
+  /** Chave PRIVADA Ed25519 (PEM PKCS#8) com que a ponte assina o token EdDSA. Nunca vai a log. */
+  ASIOGUIDE_PONTE_CHAVE_PRIVADA: z.string().optional().default(""),
+  /** Origem do app sem caminho (ex.: https://crm.exemplo.com.br); a rota confere o `Origin` contra ela. */
+  ASIOGUIDE_ORIGEM: z.string().optional().default(""),
+  /** Versão do produto que os roteiros conhecem (campo `versao_produto`, ex.: 1.149.0). */
+  ASIOGUIDE_VERSAO_PRODUTO: z.string().optional().default(""),
+  /** Endereço do serviço AsioGuide, entregue ao navegador em runtime pelo `<PublicEnvScript/>`. */
+  NEXT_PUBLIC_ASIOGUIDE_URL: z.string().optional().default(""),
 });
 
 let parsed = schema.safeParse(process.env);

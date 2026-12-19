@@ -1,0 +1,257 @@
+"use client";
+
+/**
+ * [asioguide] GUIA DO PRODUTO: o provedor do AsioGuide dentro do contexto autenticado.
+ *
+ * Plano: MUDANCAS-NO-FORK.md, seção 2. Contratos: ARQUITETURA.md, seção 5.1 (sessão).
+ *
+ * ─── O que faz ─────────────────────────────────────────────────────────────────────────────
+ * 1. Envolve `children` (a casca inteira, onde moram os controles das páginas) num
+ *    `<ProvedorGuia>` com `empresa` = organização ativa. Os controles instrumentados
+ *    (`useControle`) entram no mapa por ele.
+ * 2. Pede o token da sessão à PONTE DO PRODUTO (`POST /api/v1/asioguide/sessao`), abre a
+ *    sessão no serviço em `NEXT_PUBLIC_ASIOGUIDE_URL` e monta o guia do núcleo (fila, camada
+ *    de desenho, barra, conexão) — o mesmo desenho de `replica/src/guia.ts`, trocando o
+ *    emissor de laboratório pela ponte. Quem a pessoa é vem do token assinado pelo servidor;
+ *    o navegador nunca declara isso ao serviço.
+ *
+ * ─── Modo Professor ────────────────────────────────────────────────────────────────────────
+ * O guia só aponta e explica. Nenhuma capacidade de escrita é registrada aqui, e a ponte
+ * assina `modo_maximo: professor`: o guia nunca aciona botão, salva fluxo ou chama escrita.
+ *
+ * ─── Desligado = exatamente como antes ─────────────────────────────────────────────────────
+ * Sem `urlServico` (a `NEXT_PUBLIC_ASIOGUIDE_URL` vazia), ou com papel abaixo de `agent`
+ * (o `viewer`, que a ponte recusa), renderiza `children` direto: sem provedor, sem rede.
+ * Os controles instrumentados ficam inertes fora do provedor (`useGuiaOpcional` do SDK).
+ *
+ * ─── Mapa e geração: um por aba ────────────────────────────────────────────────────────────
+ * Vivem no MÓDULO, fora do provedor: a geração precisa continuar subindo entre empresas
+ * (`ProvedorGuia` sobe `troca_empresa` quando a chave muda) e o mapa sobrevive à troca. No
+ * servidor, cada render ganha um par novo — singleton de módulo no servidor seria
+ * compartilhado entre pessoas.
+ */
+import * as Sentry from "@sentry/nextjs";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { z } from "zod";
+
+import {
+  BarraDeControle,
+  CamadaDeDesenho,
+  ClienteTransporte,
+  ConexaoDoGuia,
+  ContadorGeracao,
+  FilaDeComandos,
+  MapaDaTela,
+  ResolvedorDeAlvo,
+  abrirSessao,
+  medidorDoNavegador,
+  observadorDoNavegador,
+  observarNavegador,
+  relogioDoNavegador,
+  type Evento,
+} from "@asioguide/nucleo";
+import { ProvedorGuia } from "@asioguide/react";
+
+import { apiClient } from "@/lib/api/client";
+import { roleAtLeast } from "@/lib/auth/types";
+import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+
+/** A ponte do produto: emite o token 5.1 para a pessoa logada na organização ativa. */
+export const ROTA_DA_PONTE = "/api/v1/asioguide/sessao";
+
+const RespostaDaPonte = z.object({
+  data: z.object({
+    token: z.string().min(1),
+    expira: z.number(),
+  }),
+});
+
+interface NucleoDaAba {
+  readonly mapa: MapaDaTela;
+  readonly geracao: ContadorGeracao;
+}
+
+let nucleoDaAba: NucleoDaAba | null = null;
+
+/** Mapa e geração desta aba. No servidor, um par descartável por chamada. */
+function obterNucleoDaAba(): NucleoDaAba {
+  if (typeof window === "undefined") {
+    return { mapa: new MapaDaTela(), geracao: new ContadorGeracao() };
+  }
+  nucleoDaAba ??= { mapa: new MapaDaTela(), geracao: new ContadorGeracao() };
+  return nucleoDaAba;
+}
+
+const SEGMENTO_LITERAL = /^[a-z][a-z0-9_-]*$/;
+
+/**
+ * Rota parametrizada do contrato (comum.schema.json, `rota`): segmento que não é literal
+ * (uuid, número, código) vira `:id`. Nunca envia valor de parâmetro, query ou fragmento.
+ */
+export function rotaParametrizada(caminho: string): string {
+  const segmentos = caminho
+    .split("/")
+    .filter((segmento) => segmento !== "")
+    .map((segmento) => (SEGMENTO_LITERAL.test(segmento) ? segmento : ":id"));
+  return `/${segmentos.join("/")}`;
+}
+
+/** O guia monta só com o serviço configurado e papel `agent` ou acima. */
+export function guiaLigado(urlServico: string | null | undefined, papel: string | null | undefined): boolean {
+  return (urlServico ?? "").trim() !== "" && roleAtLeast(papel, "agent");
+}
+
+function relatarErroDoGuia(erro: unknown, etapa: string): void {
+  // Nunca anexa token nem credencial: só o erro e a etapa.
+  Sentry.captureException(erro, { level: "warning", tags: { area: "asioguide", etapa } });
+}
+
+interface GuiaConectado {
+  encerrar(): void;
+}
+
+interface OpcoesDeConexao {
+  urlServico: string;
+  rota: string;
+  idioma: string;
+  nucleo: NucleoDaAba;
+  sinal: AbortSignal;
+}
+
+/** Ponte → porta de sessão → guia do núcleo. Devolve `null` se foi cancelado no caminho. */
+async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConectado | null> {
+  const { urlServico, rota, idioma, nucleo, sinal } = opcoes;
+  const { mapa, geracao } = nucleo;
+
+  const resposta = await apiClient.post<z.infer<typeof RespostaDaPonte>>(ROTA_DA_PONTE, undefined, {
+    schema: RespostaDaPonte,
+    signal: sinal,
+  });
+  if (sinal.aborted) return null;
+
+  const sessao = await abrirSessao({ urlServico, token: resposta.data.token });
+  if (sinal.aborted) return null;
+  if (sessao.geracao > geracao.atual) {
+    // Sessão nova nasce na geração 0. Serviço à frente do cliente descartaria todo evento como antigo.
+    throw new Error(
+      `geração do serviço (${String(sessao.geracao)}) à frente da do cliente (${String(geracao.atual)})`,
+    );
+  }
+
+  const janela = window as Window & typeof globalThis;
+  const documento = janela.document;
+  const aoErro = (erro: unknown): void => relatarErroDoGuia(erro, "execucao");
+
+  const transporte = new ClienteTransporte({ urlServico, sessao });
+  // A conexão nasce depois da camada e da barra, que já precisam de para onde emitir.
+  const ligacao: { conexao: ConexaoDoGuia | null } = { conexao: null };
+  const emitir = (evento: Evento): void => {
+    if (ligacao.conexao === null) throw new Error("guia ainda não conectado");
+    ligacao.conexao.emitir(evento);
+  };
+
+  const medidor = medidorDoNavegador(janela);
+  const fila = new FilaDeComandos({ geracao, mapa, modo: sessao.modo });
+  const camada = new CamadaDeDesenho({
+    documento,
+    hospedeiro: documento.body,
+    resolvedor: new ResolvedorDeAlvo({ mapa, medidor, raiz: documento }),
+    medidor,
+    geracao,
+    relogio: relogioDoNavegador(janela),
+    matchMedia: (consulta) => janela.matchMedia(consulta),
+    observador: observadorDoNavegador(janela),
+    mapa,
+    emitir,
+    aoErro,
+  });
+  const barra = new BarraDeControle({
+    documento,
+    hospedeiro: documento.body,
+    geracao,
+    modo: sessao.modo,
+    emitir,
+    aoErro,
+  });
+  const desligarNavegador = observarNavegador(geracao, { janela, documento });
+  const conexao = new ConexaoDoGuia({ transporte, mapa, geracao, fila, camada, rota, idioma, aoErro });
+  ligacao.conexao = conexao;
+  conexao.iniciar();
+
+  return {
+    encerrar() {
+      conexao.encerrar();
+      desligarNavegador();
+      fila.encerrar();
+      barra.encerrar();
+      camada.encerrar();
+      transporte.encerrar();
+    },
+  };
+}
+
+export interface PropsGuiaDoProduto {
+  /** `NEXT_PUBLIC_ASIOGUIDE_URL` lida no servidor (runtime). Vazia = guia desligado. */
+  urlServico: string;
+  /** Organização ativa: vira a `empresa` do provedor (e do token, na ponte). */
+  organizacao: string;
+  /** Papel da pessoa na organização ativa. Abaixo de `agent`, sem guia. */
+  papel: string;
+  children: ReactNode;
+}
+
+export function GuiaDoProduto({ urlServico, organizacao, papel, children }: PropsGuiaDoProduto): ReactNode {
+  // Inicializador preguiçoso: no navegador devolve SEMPRE o par da aba (módulo), então a
+  // troca de empresa sem recarregar reaproveita mapa e geração.
+  const [nucleo] = useState(obterNucleoDaAba);
+  const caminho = usePathname();
+  const idioma = useIdioma();
+
+  const ligado = guiaLigado(urlServico, papel) && organizacao !== "";
+  const urlNormalizada = urlServico.trim().replace(/\/+$/, "");
+  const rota = rotaParametrizada(caminho ?? "/");
+
+  useEffect(() => {
+    if (!ligado) return;
+    const controle = new AbortController();
+    let guia: GuiaConectado | null = null;
+
+    conectarGuiaDoProduto({
+      urlServico: urlNormalizada,
+      rota,
+      idioma,
+      nucleo,
+      sinal: controle.signal,
+    }).then(
+      (conectado) => {
+        if (conectado === null) return;
+        // Desmontou enquanto a sessão abria: encerra na hora, nada fica pendurado na tela.
+        if (controle.signal.aborted) {
+          conectado.encerrar();
+          return;
+        }
+        guia = conectado;
+      },
+      (erro: unknown) => {
+        if (controle.signal.aborted) return;
+        relatarErroDoGuia(erro, "conexao");
+      },
+    );
+
+    return () => {
+      controle.abort();
+      guia?.encerrar();
+      guia = null;
+    };
+    // `organizacao` entra para a troca de empresa sem recarregar abrir sessão nova.
+  }, [ligado, urlNormalizada, rota, idioma, organizacao, nucleo]);
+
+  if (!ligado) return <>{children}</>;
+
+  return (
+    <ProvedorGuia mapa={nucleo.mapa} geracao={nucleo.geracao} empresa={organizacao}>
+      {children}
+    </ProvedorGuia>
+  );
+}

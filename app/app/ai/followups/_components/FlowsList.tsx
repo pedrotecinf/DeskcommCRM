@@ -3,8 +3,11 @@
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import { useT } from "@/hooks/i18n/useT";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+// [asioguide] Controles do guia nos botões de criação (comecar-de-modelo, novo-fluxo).
+import type { Controle } from "@asioguide/nucleo";
+import { useControle, type AtributosAlvo } from "@asioguide/react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,6 +54,43 @@ const HANDOFF_EM_PALAVRA: Record<string, string> = {
   cancel: "Cancelar",
   allow: "Permitir",
 };
+
+// [asioguide] Espelho de `replica/src/controles.json` do AsioGuide (só os dois botões de criação
+// desta lista). O rótulo é CHAVE de tradução, nunca o texto da tela: o `t("Novo fluxo")` continua só
+// no que a pessoa vê.
+const CONTROLES_DOS_BOTOES = {
+  "comecar-de-modelo": { papel: "button", rotulo: "follow_ups.botao.comecar_de_modelo", acoes: ["abrir"] },
+  "novo-fluxo": { papel: "button", rotulo: "follow_ups.botao.novo_fluxo", acoes: ["abrir"] },
+} as const satisfies Record<string, { papel: string; rotulo: string; acoes: readonly string[] }>;
+
+type IdControleDosBotoes = keyof typeof CONTROLES_DOS_BOTOES;
+
+/**
+ * [asioguide] Registra o botão no mapa do guia ENQUANTO ele está montado e entrega os atributos de
+ * alvo ao elemento. Por ser componente (e não hook no corpo do `FlowsList`), quem não vê o botão
+ * (`canWrite` falso: papel agent) também não o registra. Sem `ProvedorGuia` o `useControle` fica
+ * inerte: não registra nada e devolve o mesmo `data-ag-alvo`. Modo Professor: nada aqui aciona o botão.
+ */
+function AlvoDoGuia({
+  id,
+  children,
+}: {
+  id: IdControleDosBotoes;
+  children: (alvo: AtributosAlvo) => ReactNode;
+}): ReactNode {
+  const definicao = CONTROLES_DOS_BOTOES[id];
+  const controle: Controle = {
+    id,
+    papel: definicao.papel,
+    rotulo: definicao.rotulo,
+    // Só é registrado o que está montado: botão escondido não é renderizado.
+    habilitado: true,
+    visivel: true,
+    acoes: [...definicao.acoes],
+  };
+  const alvo = useControle(controle);
+  return children(alvo);
+}
 
 export function FlowsList({ initialData, canWrite, surface }: Props) {
   const tagDoIdioma = useTagDeIdioma();
@@ -99,21 +139,35 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
   // ou prazo de graça — mandá-lo para uma tela em branco é o caminho mais curto
   // para a clínica nunca ter follow-up nenhum. Desenhar do zero continua a um
   // clique, para quem já sabe o que quer.
+  // [asioguide] Só aparece em Follow-ups (`!deAtendimento` no ponto de uso), então sempre registra.
   const modelosButton = (
-    <Button onClick={() => setModelosOpen(true)} className="w-full sm:w-auto">
-      <Sparkle size={14} aria-hidden className="mr-2" /> {t("Começar de um modelo")}
-    </Button>
+    <AlvoDoGuia id="comecar-de-modelo">
+      {(alvo) => (
+        <Button onClick={() => setModelosOpen(true)} className="w-full sm:w-auto" {...alvo}>
+          <Sparkle size={14} aria-hidden className="mr-2" /> {t("Começar de um modelo")}
+        </Button>
+      )}
+    </AlvoDoGuia>
   );
 
-  const newFlowButton = (
+  const botaoNovoFluxo = (alvo: Partial<AtributosAlvo>): ReactNode => (
     <Button
       onClick={() => setDialogOpen(true)}
       variant={deAtendimento ? "default" : "outline"}
       className="w-full sm:w-auto"
+      {...alvo}
     >
       <Plus size={14} aria-hidden className="mr-2" />
       {deAtendimento ? t("Novo fluxo de atendimento") : t("Novo fluxo")}
     </Button>
+  );
+
+  // [asioguide] O controle `novo-fluxo` é o de Follow-ups (rótulo `follow_ups.*`): na lista de
+  // atendimento o botão segue exatamente como antes, sem registro no guia.
+  const newFlowButton = deAtendimento ? (
+    botaoNovoFluxo({})
+  ) : (
+    <AlvoDoGuia id="novo-fluxo">{botaoNovoFluxo}</AlvoDoGuia>
   );
 
   // Importar fica ao lado de "Novo fluxo", sempre como botão secundário: é o

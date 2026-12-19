@@ -51,6 +51,7 @@ import { listarConexoesCaidas, type ConexaoCaida } from "@/lib/channels/health";
 import { VoiceCallProvider } from "@/components/voice/VoiceCallContext";
 import { ProvedorDaOcupacaoDoRodape } from "@/lib/ui/rodape-ocupado";
 import { acessoFoiRevogado } from "@/lib/auth/vinculo-revogado";
+import { GuiaDoProduto } from "@/components/asioguide/GuiaDoProduto"; // [asioguide]
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await loadAuthUser();
@@ -380,6 +381,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // que ocupa e ninguém descontaria, que é exatamente o defeito da #1305.
   const shell = (
     <ProvedorDaOcupacaoDoRodape>
+      {/* [asioguide] Envolve a casca inteira (os controles moram nas páginas). Dentro de `shell`,
+          então só existe depois de `exigirProvaDeMfa()` e nunca no `MfaEnrollGate`. Mesma chave do
+          `AssistenteFlutuante`. URL vazia ou papel abaixo de `agent`: renderiza os filhos direto. */}
+      <GuiaDoProduto
+        key={`${activeOrg?.orgId ?? ""}:${user.id}`}
+        urlServico={env.NEXT_PUBLIC_ASIOGUIDE_URL}
+        organizacao={activeOrg?.orgId ?? ""}
+        papel={activeOrg?.role ?? ""}
+      >
       <AtalhosDoMenuProvider atalhos={atalhos}>
       <VoiceCallProvider>
         <AppShell
@@ -399,6 +409,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
       </VoiceCallProvider>
       </AtalhosDoMenuProvider>
+      </GuiaDoProduto>
     </ProvedorDaOcupacaoDoRodape>
   );
 
