@@ -56,6 +56,8 @@
     "@ai-sdk/anthropic": "^4.0.78",
     "@ai-sdk/google": "^4.0.18",
     "@ai-sdk/openai": "^4.0.133",
+    "@asioguide/nucleo": "file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz",
+    "@asioguide/react": "file:vendor/asioguide/asioguide-react-0.0.0.tgz",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
     "@hello-pangea/dnd": "^18.0.1",
@@ -167,7 +169,8 @@
       "qs": "^6.16.0",
       "browserslist": "^4.28.8",
       "seroval": "^1.6.3",
-      "source-map-js": "^1.2.2"
+      "source-map-js": "^1.2.2",
+      "@asioguide/nucleo": "file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz"
     },
     "patchedDependencies": {
       "@react-pdf/hyphenate": "patches/@react-pdf__hyphenate.patch"
