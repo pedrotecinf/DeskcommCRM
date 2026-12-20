@@ -16,6 +16,8 @@ COPY package.json pnpm-lock.yaml ./
 # ENOENT em `patches/@react-pdf__hyphenate.patch` e a imagem não nasce.
 # `Dockerfile` e `Dockerfile.worker` já copiam; esta era a única que não copiava.
 COPY patches ./patches
+# [asioguide] Os .tgz do SDK do guia (file: no package.json) precisam existir antes do install.
+COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile
 
 COPY . .
