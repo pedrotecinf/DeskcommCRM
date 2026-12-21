@@ -45,6 +45,7 @@ import {
   MapaDaTela,
   ResolvedorDeAlvo,
   abrirSessao,
+  encerrarSessao,
   medidorDoNavegador,
   observadorDoNavegador,
   observarNavegador,
@@ -109,9 +110,14 @@ function relatarErroDoGuia(erro: unknown, etapa: string): void {
 }
 
 interface GuiaConectado {
+  /** Desmonta a parte local (barra, desenho, transporte). Não avisa o serviço. */
   encerrar(): void;
+  /** Avisa o serviço que esta sessão acabou (melhor esforço; sem isso ela vence sozinha em ~10 min). */
+  encerrarNoServico(): void;
   /** Fim da validade da sessão (epoch em segundos): depois dele a credencial do transporte morre (401). */
   expira: number;
+  /** Id da sessão no serviço: na renovação vira `sessaoAnterior` da sessão nova. */
+  sessaoId: number;
 }
 
 /**
@@ -134,11 +140,13 @@ interface OpcoesDeConexao {
   idioma: string;
   nucleo: NucleoDaAba;
   sinal: AbortSignal;
+  /** Renovação: id da sessão que está acabando; o guia continua do passo em que a pessoa estava. */
+  renovarSessao?: number;
 }
 
 /** Ponte → porta de sessão → guia do núcleo. Devolve `null` se foi cancelado no caminho. */
 async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConectado | null> {
-  const { urlServico, rota, idioma, nucleo, sinal } = opcoes;
+  const { urlServico, rota, idioma, nucleo, sinal, renovarSessao } = opcoes;
   const { mapa, geracao } = nucleo;
 
   const resposta = await apiClient.post<z.infer<typeof RespostaDaPonte>>(ROTA_DA_PONTE, undefined, {
@@ -147,8 +155,17 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   });
   if (sinal.aborted) return null;
 
-  const sessao = await abrirSessao({ urlServico, token: resposta.data.token });
-  if (sinal.aborted) return null;
+  // [asioguide] Só a RENOVAÇÃO manda `retomar`: recarregar ou navegar recomeça o roteiro, como sempre.
+  const sessao = await abrirSessao({
+    urlServico,
+    token: resposta.data.token,
+    ...(renovarSessao === undefined ? {} : { retomar: true, sessaoAnterior: renovarSessao }),
+  });
+  if (sinal.aborted) {
+    // Cancelado com a sessão já aberta (efeito do React que rodou de novo): ela fica abandonada no serviço.
+    void encerrarSessao({ urlServico, sessao }).catch(() => undefined);
+    return null;
+  }
   if (sessao.geracao > geracao.atual) {
     // Sessão nova nasce na geração 0. Serviço à frente do cliente descartaria todo evento como antigo.
     throw new Error(
@@ -209,6 +226,10 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
 
   return {
     expira: sessao.expira,
+    sessaoId: sessao.sessao,
+    encerrarNoServico() {
+      void encerrarSessao({ urlServico, sessao }).catch(() => undefined);
+    },
     encerrar() {
       janela.removeEventListener(EVENTO_DE_ESTADO_DO_GUIA, aoMudarEstado);
       conexao.encerrar();
@@ -248,29 +269,36 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
     let guia: GuiaConectado | null = null;
     let renovacao: ReturnType<typeof setTimeout> | null = null;
 
-    // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, fecha esta e abre outra
-    // pela ponte (a credencial do transporte morre com a sessão).
-    const abrir = (renovando = false): void => {
+    // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, desmonta a parte local desta
+    // e abre outra pela ponte (a credencial do transporte morre com a sessão). A nova recebe `renovarSessao`
+    // para continuar do passo em que a pessoa estava; só depois de ela abrir é que o serviço é avisado de que a
+    // antiga acabou (a nova lê o ponto de parada da antiga ao abrir).
+    const abrir = (renovando: GuiaConectado | null = null, tentativa = false): void => {
       conectarGuiaDoProduto({
         urlServico: urlNormalizada,
         rota,
         idioma,
         nucleo,
         sinal: controle.signal,
+        ...(renovando === null ? {} : { renovarSessao: renovando.sessaoId }),
       }).then(
         (conectado) => {
           if (conectado === null) return;
           // Desmontou enquanto a sessão abria: encerra na hora, nada fica pendurado na tela.
           if (controle.signal.aborted) {
             conectado.encerrar();
+            conectado.encerrarNoServico();
+            renovando?.encerrarNoServico();
             return;
           }
+          renovando?.encerrarNoServico();
           guia = conectado;
           renovacao = setTimeout(() => {
-            if (controle.signal.aborted) return;
-            guia?.encerrar();
+            if (controle.signal.aborted || guia === null) return;
+            const velho = guia;
             guia = null;
-            abrir(true);
+            velho.encerrar();
+            abrir(velho);
           }, atrasoDaRenovacao(conectado.expira, Date.now()));
         },
         (erro: unknown) => {
@@ -278,16 +306,21 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
           relatarErroDoGuia(erro, "conexao");
           // Falha ao RENOVAR (rede caiu, por exemplo): tenta de novo em 30 s. A primeira abertura não repete
           // (um 403 de papel ou MFA não melhora sozinho).
-          if (renovando) renovacao = setTimeout(() => abrir(true), 30_000);
+          if (renovando !== null || tentativa) {
+            renovacao = setTimeout(() => abrir(renovando, true), 30_000);
+          }
         },
       );
     };
-    abrir();
+    // [asioguide] A primeira abertura espera o efeito assentar: idioma e rota costumam estabilizar logo após
+    // a montagem e o efeito roda de novo; sem esta espera, a primeira sessão nascia e era abandonada.
+    renovacao = setTimeout(() => abrir(), 200);
 
     return () => {
       controle.abort();
       if (renovacao !== null) clearTimeout(renovacao);
       guia?.encerrar();
+      guia?.encerrarNoServico();
       guia = null;
     };
     // `organizacao` entra para a troca de empresa sem recarregar abrir sessão nova.
