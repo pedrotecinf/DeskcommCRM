@@ -110,6 +110,22 @@ function relatarErroDoGuia(erro: unknown, etapa: string): void {
 
 interface GuiaConectado {
   encerrar(): void;
+  /** Fim da validade da sessão (epoch em segundos): depois dele a credencial do transporte morre (401). */
+  expira: number;
+}
+
+/**
+ * [asioguide] Quanto esperar para renovar a sessão. A sessão vale ~10 min e a credencial do transporte
+ * morre junto (401 `credencial_invalida`); sem renovar, Pausar e Parar deixam de chegar ao serviço.
+ * Renova `margemMs` antes de expirar; nunca antes de `minimoMs` (evita laço se a validade vier curta).
+ */
+export function atrasoDaRenovacao(
+  expiraSegundos: number,
+  agoraMs: number,
+  margemMs = 60_000,
+  minimoMs = 5_000,
+): number {
+  return Math.max(minimoMs, expiraSegundos * 1000 - agoraMs - margemMs);
 }
 
 interface OpcoesDeConexao {
@@ -192,6 +208,7 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   janela.addEventListener(EVENTO_DE_ESTADO_DO_GUIA, aoMudarEstado);
 
   return {
+    expira: sessao.expira,
     encerrar() {
       janela.removeEventListener(EVENTO_DE_ESTADO_DO_GUIA, aoMudarEstado);
       conexao.encerrar();
@@ -229,31 +246,47 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
     if (!ligado) return;
     const controle = new AbortController();
     let guia: GuiaConectado | null = null;
+    let renovacao: ReturnType<typeof setTimeout> | null = null;
 
-    conectarGuiaDoProduto({
-      urlServico: urlNormalizada,
-      rota,
-      idioma,
-      nucleo,
-      sinal: controle.signal,
-    }).then(
-      (conectado) => {
-        if (conectado === null) return;
-        // Desmontou enquanto a sessão abria: encerra na hora, nada fica pendurado na tela.
-        if (controle.signal.aborted) {
-          conectado.encerrar();
-          return;
-        }
-        guia = conectado;
-      },
-      (erro: unknown) => {
-        if (controle.signal.aborted) return;
-        relatarErroDoGuia(erro, "conexao");
-      },
-    );
+    // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, fecha esta e abre outra
+    // pela ponte (a credencial do transporte morre com a sessão).
+    const abrir = (renovando = false): void => {
+      conectarGuiaDoProduto({
+        urlServico: urlNormalizada,
+        rota,
+        idioma,
+        nucleo,
+        sinal: controle.signal,
+      }).then(
+        (conectado) => {
+          if (conectado === null) return;
+          // Desmontou enquanto a sessão abria: encerra na hora, nada fica pendurado na tela.
+          if (controle.signal.aborted) {
+            conectado.encerrar();
+            return;
+          }
+          guia = conectado;
+          renovacao = setTimeout(() => {
+            if (controle.signal.aborted) return;
+            guia?.encerrar();
+            guia = null;
+            abrir(true);
+          }, atrasoDaRenovacao(conectado.expira, Date.now()));
+        },
+        (erro: unknown) => {
+          if (controle.signal.aborted) return;
+          relatarErroDoGuia(erro, "conexao");
+          // Falha ao RENOVAR (rede caiu, por exemplo): tenta de novo em 30 s. A primeira abertura não repete
+          // (um 403 de papel ou MFA não melhora sozinho).
+          if (renovando) renovacao = setTimeout(() => abrir(true), 30_000);
+        },
+      );
+    };
+    abrir();
 
     return () => {
       controle.abort();
+      if (renovacao !== null) clearTimeout(renovacao);
       guia?.encerrar();
       guia = null;
     };
