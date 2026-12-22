@@ -1,5 +1,6 @@
 // [asioguide] A barra do guia com o núcleo DE VERDADE do SDK (só a ponte, a porta de sessão e o transporte são
-// falsos): etapa e fim do roteiro (D1) e o que atravessa a renovação da sessão (D2).
+// falsos): etapa e fim do roteiro (D1), o que atravessa a renovação da sessão (D2) e o rodapé do
+// produto (D4).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import type { Evento } from "@asioguide/nucleo";
@@ -175,5 +176,16 @@ describe("barra do guia: renovação da sessão (D2)", () => {
     await renovar();
     await passar(5_000);
     expect(tiposDa(23)).not.toContain("alvo.indisponivel");
+  });
+});
+
+describe("barra do guia: lugar na tela (D4)", () => {
+  it("fica acima do que o produto declara ocupar no rodapé, e da área segura", async () => {
+    servico(() => []);
+    await montar();
+    const barra = document.querySelector<HTMLElement>("[data-ag-barra]");
+    expect(barra?.style.bottom).toBe(
+      "calc(12px + max(var(--rodape-ocupado, 0px), env(safe-area-inset-bottom, 0px)))",
+    );
   });
 });

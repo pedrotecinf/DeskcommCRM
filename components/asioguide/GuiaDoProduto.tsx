@@ -57,6 +57,7 @@ import { ProvedorGuia } from "@asioguide/react";
 import { apiClient } from "@/lib/api/client";
 import { roleAtLeast } from "@/lib/auth/types";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { VARIAVEL_DA_OCUPACAO } from "@/lib/ui/rodape-ocupado"; // [asioguide]
 import { EVENTO_DE_ESTADO_DO_GUIA } from "@/app/app/ai/followups/_components/AbasDosFollowUps"; // [asioguide]
 
 /** A ponte do produto: emite o token 5.1 para a pessoa logada na organização ativa. */
@@ -144,6 +145,13 @@ export function atrasoDaRenovacao(
   return Math.max(minimoMs, expiraSegundos * 1000 - agoraMs - margemMs);
 }
 
+/**
+ * [asioguide] O que o produto já ocupa no fundo da janela: a barra do guia fica acima disso (D4). É o contrato de
+ * `lib/ui/rodape-ocupado.tsx`, que mede o menu de abas do celular (com a área segura do iOS dentro) e vale 0 no
+ * desktop sem peça fixa. A área segura entra no `max()` para a tela em que o menu não aparece.
+ */
+const RODAPE_DO_PRODUTO = `max(var(${VARIAVEL_DA_OCUPACAO}, 0px), env(safe-area-inset-bottom, 0px))`;
+
 interface OpcoesDeConexao {
   urlServico: string;
   rota: string;
@@ -217,6 +225,7 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
     modo: sessao.modo,
     emitir,
     aoErro,
+    distanciaInferior: RODAPE_DO_PRODUTO,
   });
   const desligarNavegador = observarNavegador(geracao, { janela, documento });
   // [asioguide] A `barra` vai junto: sem ela a conexão funciona, mas ninguém escreve "Etapa N de M" (D1).
