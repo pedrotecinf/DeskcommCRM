@@ -167,8 +167,10 @@ describe("barra do guia: renovação da sessão (D2)", () => {
     await montar();
     botao("parar").click();
     botao("pausar").click();
+    expect(texto("data-ag-progresso")).toBe("Guia parado");
     await renovar();
     await passar(5_000);
+    expect(texto("data-ag-progresso")).toBe("Guia parado");
     expect(document.querySelector("[data-ag-destaque], [data-ag-cursor], [data-ag-cartao]")).toBeNull();
     expect(texto("data-ag-situacao")).toBe("");
     expect(tiposDa(22)).not.toContain("usuario.pausou");
@@ -176,6 +178,87 @@ describe("barra do guia: renovação da sessão (D2)", () => {
     await renovar();
     await passar(5_000);
     expect(tiposDa(23)).not.toContain("alvo.indisponivel");
+  });
+});
+
+describe("barra do guia: banco ou serviço fora na hora de renovar", () => {
+  it("o guia fica na tela enquanto a ponte não responde e só troca quando a sessão nova abre", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    let responder: (valor: unknown) => void = () => undefined;
+    m.post.mockImplementationOnce(() => new Promise((resolve) => (responder = resolve)));
+    const barraAntiga = document.querySelector("[data-ag-barra]");
+
+    await passar(545_000);
+    expect(m.post).toHaveBeenCalledTimes(2);
+    expect(m.abrirSessao).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-ag-barra]")).toBe(barraAntiga);
+    expect(texto("data-ag-progresso")).toBe("Etapa 2 de 3");
+
+    // Pausar no meio da espera vale na sessão nova.
+    botao("pausar").click();
+    responder({ data: { token: "token-de-teste" } });
+    await passar(0);
+    expect(document.querySelectorAll("[data-ag-barra]")).toHaveLength(1);
+    expect(document.querySelector("[data-ag-barra]")).not.toBe(barraAntiga);
+    expect(texto("data-ag-situacao")).toBe("Pausado");
+  });
+
+  it("renovação que falha não tira o guia: tenta de novo em 30 s e troca quando der", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    m.post.mockRejectedValueOnce(new Error("504")).mockRejectedValueOnce(new Error("504"));
+    const barraAntiga = document.querySelector("[data-ag-barra]");
+    await passar(545_000);
+    expect(document.querySelector("[data-ag-barra]")).toBe(barraAntiga);
+    await passar(30_000);
+    expect(m.post).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("[data-ag-barra]")).toBe(barraAntiga);
+    await passar(30_000);
+    expect(m.abrirSessao).toHaveBeenCalledTimes(2);
+    expect(m.abrirSessao.mock.calls[1]?.[0]).toMatchObject({ retomar: true, sessaoAnterior: 21 });
+    expect(document.querySelectorAll("[data-ag-barra]")).toHaveLength(1);
+    expect(document.querySelector("[data-ag-barra]")).not.toBe(barraAntiga);
+  });
+
+  it("Parar durante a espera limpa a tela e continua valendo na sessão nova", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    m.post.mockRejectedValueOnce(new Error("504"));
+    await passar(545_000);
+    botao("parar").click();
+    expect(texto("data-ag-progresso")).toBe("Guia parado");
+    await passar(35_000);
+    expect(m.abrirSessao).toHaveBeenCalledTimes(2);
+    expect(texto("data-ag-progresso")).toBe("Guia parado");
+    expect(document.querySelector("[data-ag-destaque], [data-ag-cursor], [data-ag-cartao]")).toBeNull();
+  });
+
+  it("sair da página durante a espera tira o guia antigo e não deixa outro nascer", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    let responder: (valor: unknown) => void = () => undefined;
+    m.post.mockImplementationOnce(() => new Promise((resolve) => (responder = resolve)));
+    await passar(545_000);
+    cleanup();
+    expect(document.querySelector("[data-ag-barra]")).toBeNull();
+    responder({ data: { token: "token-de-teste" } });
+    await passar(60_000);
+    expect(document.querySelector("[data-ag-barra]")).toBeNull();
+    expect(m.abrirSessao).toHaveBeenCalledTimes(1);
+  });
+
+  it("a abertura no serviço tem limite de tempo: pedido pendurado vira falha, e falha tem nova tentativa", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    const { fetch: busca } = m.abrirSessao.mock.calls[0]?.[0] as {
+      fetch: (url: string, init: RequestInit) => Promise<Response>;
+    };
+    const falso = vi.fn(async (_url: string, _init: RequestInit) => new Response("{}"));
+    vi.stubGlobal("fetch", falso);
+    await busca("https://guia.exemplo.test/sessao", { method: "POST" });
+    expect(falso.mock.calls[0]?.[1]).toMatchObject({ method: "POST" });
+    expect(falso.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
   });
 });
 

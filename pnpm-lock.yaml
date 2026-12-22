@@ -399,7 +399,7 @@ packages:
     engines: {node: '>=10'}
 
   '@asioguide/nucleo@file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz':
-    resolution: {integrity: sha512-xrfHTmbveMOdaQ66cm7U/KfkWsRqHxsX+hAMJ/3X+Z/gthuj3fxboKPvGgCFBeBgBQN2gR/ka+yXsxX+kCjD2Q==, tarball: file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz}
+    resolution: {integrity: sha512-N4w6SgPtrG+EmYJ9qA3DBXg0mP76VV3kNcPl4hk50gI9isJLINigyTEvENpryodHNnb7bNkyH4LP4N6L+lvmxw==, tarball: file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz}
     version: 0.0.0
 
   '@asioguide/react@file:vendor/asioguide/asioguide-react-0.0.0.tgz':

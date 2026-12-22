@@ -152,13 +152,22 @@ export function atrasoDaRenovacao(
  */
 const RODAPE_DO_PRODUTO = `max(var(${VARIAVEL_DA_OCUPACAO}, 0px), env(safe-area-inset-bottom, 0px))`;
 
+/** [asioguide] Limite da abertura da sessão no serviço: pedido pendurado vira falha, e a renovação tenta de novo. */
+const LIMITE_DA_ABERTURA_MS = 30_000;
+
+const buscaComLimite = (url: string, init: RequestInit): Promise<Response> =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(LIMITE_DA_ABERTURA_MS) });
+
 interface OpcoesDeConexao {
   urlServico: string;
   rota: string;
   idioma: string;
   nucleo: NucleoDaAba;
   sinal: AbortSignal;
-  /** Renovação: o guia da sessão que está acabando; o novo continua do passo e do estado em que a pessoa estava. */
+  /**
+   * Renovação: o guia da sessão que está acabando; o novo continua do passo e do estado em que a pessoa estava.
+   * Ele segue na tela até a sessão nova abrir e só então é desmontado, aqui dentro.
+   */
   renovando?: GuiaConectado;
 }
 
@@ -177,6 +186,7 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   const sessao = await abrirSessao({
     urlServico,
     token: resposta.data.token,
+    fetch: buscaComLimite,
     ...(renovando === undefined ? {} : { retomar: true, sessaoAnterior: renovando.sessaoId }),
   });
   if (sinal.aborted) {
@@ -190,6 +200,12 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
       `geração do serviço (${String(sessao.geracao)}) à frente da do cliente (${String(geracao.atual)})`,
     );
   }
+
+  // [asioguide] A sessão nova existe: só agora a parte local da antiga sai da tela. Tudo daqui até o fim é síncrono,
+  // então a pessoa nunca vê a página sem guia nem com dois. O estado é lido na hora da troca: Pausar ou Parar
+  // clicados durante a espera valem.
+  const anterior = renovando?.estado();
+  renovando?.encerrar();
 
   const janela = window as Window & typeof globalThis;
   const documento = janela.document;
@@ -230,7 +246,6 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   // [asioguide] Sair da aba do navegador apaga os desenhos; na volta o guia relê a tela e reaponta o passo (D7).
   const desligarNavegador = observarNavegador(geracao, { janela, documento }, () => ligacao.conexao?.reler());
   // [asioguide] A `barra` vai junto: sem ela a conexão funciona, mas ninguém escreve "Etapa N de M" (D1).
-  const anterior = renovando?.estado();
   const conexao = new ConexaoDoGuia({
     transporte,
     mapa,
@@ -247,7 +262,12 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   if (anterior !== undefined) {
     // Parar ganha sempre: parado não há pausa a manter.
     const pausado = anterior.pausado && !anterior.parada;
-    barra.atualizar({ progresso: anterior.progresso, concluido: anterior.concluido, pausado });
+    barra.atualizar({
+      progresso: anterior.progresso,
+      concluido: anterior.concluido,
+      parado: anterior.parada,
+      pausado,
+    });
     // O serviço já herda a pausa; reafirmar antes da primeira leitura da tela cobre o aviso que se perdeu na rede.
     if (pausado) conexao.emitir({ tipo: "usuario.pausou", geracao: geracao.atual, carga: {} });
   }
@@ -315,11 +335,12 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
     let guia: GuiaConectado | null = null;
     let renovacao: ReturnType<typeof setTimeout> | null = null;
 
-    // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, desmonta a parte local desta
-    // e abre outra pela ponte (a credencial do transporte morre com a sessão). A nova recebe `renovando`
-    // para continuar do passo e do estado (pausado, parado) em que a pessoa estava; só depois de ela abrir é que o serviço é avisado de que a
-    // antiga acabou (a nova lê o ponto de parada da antiga ao abrir).
-    const abrir = (renovando: GuiaConectado | null = null, tentativa = false): void => {
+    // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, abre outra pela ponte (a
+    // credencial do transporte morre com a sessão). A nova recebe `renovando` para continuar do passo e do estado
+    // (pausado, parado) em que a pessoa estava. O guia antigo fica na tela, e em `guia`, até a nova abrir: se o
+    // banco ou o serviço travar bem nessa hora, a pessoa continua vendo o passo e podendo Parar. Só depois de a
+    // nova abrir o serviço é avisado de que a antiga acabou.
+    const abrir = (renovando: GuiaConectado | null = null): void => {
       conectarGuiaDoProduto({
         urlServico: urlNormalizada,
         rota,
@@ -334,17 +355,12 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
           if (controle.signal.aborted) {
             conectado.encerrar();
             conectado.encerrarNoServico();
-            renovando?.encerrarNoServico();
             return;
           }
           renovando?.encerrarNoServico();
           guia = conectado;
           renovacao = setTimeout(() => {
-            if (controle.signal.aborted || guia === null) return;
-            const velho = guia;
-            guia = null;
-            velho.encerrar();
-            abrir(velho);
+            if (!controle.signal.aborted) abrir(conectado);
           }, atrasoDaRenovacao(conectado.expira, Date.now()));
         },
         (erro: unknown) => {
@@ -352,8 +368,8 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
           relatarErroDoGuia(erro, "conexao");
           // Falha ao RENOVAR (rede caiu, por exemplo): tenta de novo em 30 s. A primeira abertura não repete
           // (um 403 de papel ou MFA não melhora sozinho).
-          if (renovando !== null || tentativa) {
-            renovacao = setTimeout(() => abrir(renovando, true), 30_000);
+          if (renovando !== null) {
+            renovacao = setTimeout(() => abrir(renovando), 30_000);
           }
         },
       );
