@@ -243,7 +243,7 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
     aoErro,
     distanciaInferior: RODAPE_DO_PRODUTO,
   });
-  // [asioguide] Sair da aba do navegador apaga os desenhos; na volta o guia relê a tela e reaponta o passo (D7).
+  // [asioguide] Sair da aba ou ficar sem rede apaga os desenhos; na volta o guia relê a tela e reaponta (D7, S3).
   const desligarNavegador = observarNavegador(geracao, { janela, documento }, () => ligacao.conexao?.reler());
   // [asioguide] A `barra` vai junto: sem ela a conexão funciona, mas ninguém escreve "Etapa N de M" (D1).
   const conexao = new ConexaoDoGuia({

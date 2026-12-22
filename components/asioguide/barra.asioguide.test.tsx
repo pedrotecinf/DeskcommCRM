@@ -289,3 +289,34 @@ describe("guia: volta para a aba do navegador (D7)", () => {
     expect(leituras.at(-1)?.evento.geracao).toBeGreaterThan(leituras[0]?.evento.geracao ?? 0);
   });
 });
+
+describe("guia: volta da rede e Escape com janela aberta (Passagem 3)", () => {
+  it("a rede voltou: manda a leitura da tela de novo, na geração nova (S3)", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    const antes = tiposDa(21).filter((t) => t === "tela.atualizada").length;
+    window.dispatchEvent(new Event("offline"));
+    await passar(1_000);
+    expect(tiposDa(21).filter((t) => t === "tela.atualizada")).toHaveLength(antes);
+    window.dispatchEvent(new Event("online"));
+    await passar(0);
+    const leituras = enviados.filter((e) => e.evento.tipo === "tela.atualizada");
+    expect(leituras).toHaveLength(antes + 1);
+    expect(leituras.at(-1)?.evento.geracao).toBe((leituras[0]?.evento.geracao ?? 0) + 1);
+  });
+
+  it("o primeiro Escape só fecha o diálogo; sem diálogo, para o guia (S4)", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const dialogo = document.createElement("div");
+    dialogo.setAttribute("role", "dialog");
+    dialogo.setAttribute("data-state", "open");
+    document.body.appendChild(dialogo);
+    escape();
+    expect(texto("data-ag-progresso")).toBe("Etapa 2 de 3");
+    dialogo.remove();
+    escape();
+    expect(texto("data-ag-progresso")).toBe("Guia parado");
+  });
+});
