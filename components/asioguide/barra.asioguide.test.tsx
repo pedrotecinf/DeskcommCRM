@@ -1,6 +1,6 @@
 // [asioguide] A barra do guia com o núcleo DE VERDADE do SDK (só a ponte, a porta de sessão e o transporte são
-// falsos): etapa e fim do roteiro (D1), o que atravessa a renovação da sessão (D2) e o rodapé do
-// produto (D4).
+// falsos): etapa e fim do roteiro (D1), o que atravessa a renovação da sessão (D2), o rodapé do produto (D4) e a
+// volta para a aba do navegador (D7).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import type { Evento } from "@asioguide/nucleo";
@@ -187,5 +187,22 @@ describe("barra do guia: lugar na tela (D4)", () => {
     expect(barra?.style.bottom).toBe(
       "calc(12px + max(var(--rodape-ocupado, 0px), env(safe-area-inset-bottom, 0px)))",
     );
+  });
+});
+
+describe("guia: volta para a aba do navegador (D7)", () => {
+  it("manda a leitura da tela de novo, na geração nova", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    const antes = tiposDa(21).filter((t) => t === "tela.atualizada").length;
+    const visibilidade = vi.spyOn(document, "visibilityState", "get");
+    visibilidade.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    visibilidade.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await passar(0);
+    const leituras = enviados.filter((e) => e.evento.tipo === "tela.atualizada");
+    expect(leituras).toHaveLength(antes + 1);
+    expect(leituras.at(-1)?.evento.geracao).toBeGreaterThan(leituras[0]?.evento.geracao ?? 0);
   });
 });
