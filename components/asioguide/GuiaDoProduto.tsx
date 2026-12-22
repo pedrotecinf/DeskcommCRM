@@ -209,7 +209,8 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
     aoErro,
   });
   const desligarNavegador = observarNavegador(geracao, { janela, documento });
-  const conexao = new ConexaoDoGuia({ transporte, mapa, geracao, fila, camada, rota, idioma, aoErro });
+  // [asioguide] A `barra` vai junto: sem ela a conexão funciona, mas ninguém escreve "Etapa N de M" (D1).
+  const conexao = new ConexaoDoGuia({ transporte, mapa, geracao, fila, camada, barra, rota, idioma, aoErro });
   ligacao.conexao = conexao;
   conexao.iniciar();
 
