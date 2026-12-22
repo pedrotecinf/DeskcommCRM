@@ -40,6 +40,7 @@ vi.mock("@asioguide/nucleo", async (importar) => {
     },
     BarraDeControle: class {
       encerrar = m.barraEncerrar;
+      atualizar = vi.fn();
     },
     ResolvedorDeAlvo: class {},
     medidorDoNavegador: () => ({}),

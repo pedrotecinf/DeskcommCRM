@@ -118,6 +118,16 @@ interface GuiaConectado {
   expira: number;
   /** Id da sessão no serviço: na renovação vira `sessaoAnterior` da sessão nova. */
   sessaoId: number;
+  /** O que a pessoa via e pediu, para a renovação não desfazer. Vale também depois de `encerrar`. */
+  estado(): EstadoDoGuia;
+}
+
+/** [asioguide] O que atravessa a renovação da sessão: renovar não é pedido da pessoa e não muda nada na tela. */
+interface EstadoDoGuia {
+  progresso: BarraDeControle["progresso"];
+  concluido: boolean;
+  pausado: boolean;
+  parada: boolean;
 }
 
 /**
@@ -140,13 +150,13 @@ interface OpcoesDeConexao {
   idioma: string;
   nucleo: NucleoDaAba;
   sinal: AbortSignal;
-  /** Renovação: id da sessão que está acabando; o guia continua do passo em que a pessoa estava. */
-  renovarSessao?: number;
+  /** Renovação: o guia da sessão que está acabando; o novo continua do passo e do estado em que a pessoa estava. */
+  renovando?: GuiaConectado;
 }
 
 /** Ponte → porta de sessão → guia do núcleo. Devolve `null` se foi cancelado no caminho. */
 async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConectado | null> {
-  const { urlServico, rota, idioma, nucleo, sinal, renovarSessao } = opcoes;
+  const { urlServico, rota, idioma, nucleo, sinal, renovando } = opcoes;
   const { mapa, geracao } = nucleo;
 
   const resposta = await apiClient.post<z.infer<typeof RespostaDaPonte>>(ROTA_DA_PONTE, undefined, {
@@ -159,7 +169,7 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   const sessao = await abrirSessao({
     urlServico,
     token: resposta.data.token,
-    ...(renovarSessao === undefined ? {} : { retomar: true, sessaoAnterior: renovarSessao }),
+    ...(renovando === undefined ? {} : { retomar: true, sessaoAnterior: renovando.sessaoId }),
   });
   if (sinal.aborted) {
     // Cancelado com a sessão já aberta (efeito do React que rodou de novo): ela fica abandonada no serviço.
@@ -210,8 +220,27 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   });
   const desligarNavegador = observarNavegador(geracao, { janela, documento });
   // [asioguide] A `barra` vai junto: sem ela a conexão funciona, mas ninguém escreve "Etapa N de M" (D1).
-  const conexao = new ConexaoDoGuia({ transporte, mapa, geracao, fila, camada, barra, rota, idioma, aoErro });
+  const anterior = renovando?.estado();
+  const conexao = new ConexaoDoGuia({
+    transporte,
+    mapa,
+    geracao,
+    fila,
+    camada,
+    barra,
+    rota,
+    idioma,
+    aoErro,
+    parada: anterior?.parada ?? false,
+  });
   ligacao.conexao = conexao;
+  if (anterior !== undefined) {
+    // Parar ganha sempre: parado não há pausa a manter.
+    const pausado = anterior.pausado && !anterior.parada;
+    barra.atualizar({ progresso: anterior.progresso, concluido: anterior.concluido, pausado });
+    // O serviço já herda a pausa; reafirmar antes da primeira leitura da tela cobre o aviso que se perdeu na rede.
+    if (pausado) conexao.emitir({ tipo: "usuario.pausou", geracao: geracao.atual, carga: {} });
+  }
   conexao.iniciar();
 
   // [asioguide] As telas emitem `estado.mudou` como evento de janela (sem acoplar ao serviço);
@@ -228,6 +257,12 @@ async function conectarGuiaDoProduto(opcoes: OpcoesDeConexao): Promise<GuiaConec
   return {
     expira: sessao.expira,
     sessaoId: sessao.sessao,
+    estado: () => ({
+      progresso: barra.progresso,
+      concluido: barra.concluido,
+      pausado: barra.pausado,
+      parada: conexao.parada,
+    }),
     encerrarNoServico() {
       void encerrarSessao({ urlServico, sessao }).catch(() => undefined);
     },
@@ -271,8 +306,8 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
     let renovacao: ReturnType<typeof setTimeout> | null = null;
 
     // [asioguide] Abre a sessão e agenda a renovação: um minuto antes de expirar, desmonta a parte local desta
-    // e abre outra pela ponte (a credencial do transporte morre com a sessão). A nova recebe `renovarSessao`
-    // para continuar do passo em que a pessoa estava; só depois de ela abrir é que o serviço é avisado de que a
+    // e abre outra pela ponte (a credencial do transporte morre com a sessão). A nova recebe `renovando`
+    // para continuar do passo e do estado (pausado, parado) em que a pessoa estava; só depois de ela abrir é que o serviço é avisado de que a
     // antiga acabou (a nova lê o ponto de parada da antiga ao abrir).
     const abrir = (renovando: GuiaConectado | null = null, tentativa = false): void => {
       conectarGuiaDoProduto({
@@ -281,7 +316,7 @@ export function GuiaDoProduto({ urlServico, organizacao, papel, children }: Prop
         idioma,
         nucleo,
         sinal: controle.signal,
-        ...(renovando === null ? {} : { renovarSessao: renovando.sessaoId }),
+        ...(renovando === null ? {} : { renovando }),
       }).then(
         (conectado) => {
           if (conectado === null) return;

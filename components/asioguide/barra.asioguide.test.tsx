@@ -1,5 +1,5 @@
 // [asioguide] A barra do guia com o núcleo DE VERDADE do SDK (só a ponte, a porta de sessão e o transporte são
-// falsos): etapa e fim do roteiro (D1).
+// falsos): etapa e fim do roteiro (D1) e o que atravessa a renovação da sessão (D2).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import type { Evento } from "@asioguide/nucleo";
@@ -58,8 +58,16 @@ function servico(comandosDaTela: (evento: Evento, sessao: number) => unknown[]) 
 }
 
 const apontarEtapa2 = (evento: Evento) => [comando(evento, "apontar", { alvo: "aba-fluxos", etapa: 2, total: 3 })];
+const tiposDa = (sessao: number) => enviados.filter((e) => e.sessao === sessao).map((e) => e.evento.tipo);
+
 function texto(atributo: string): string {
   return document.querySelector(`[data-ag-barra] [${atributo}]`)?.textContent ?? "";
+}
+
+function botao(acao: string): HTMLButtonElement {
+  const achado = document.querySelector<HTMLButtonElement>(`[data-ag-barra] [data-ag-acao="${acao}"]`);
+  if (achado === null) throw new Error(`botão ${acao} não está na barra`);
+  return achado;
 }
 
 async function passar(ms: number): Promise<void> {
@@ -75,6 +83,13 @@ async function montar(): Promise<void> {
     </GuiaDoProduto>,
   );
   await passar(300);
+}
+
+/** A sessão vale 600 s e renova 60 s antes: ~540 s depois da abertura. */
+async function renovar(): Promise<void> {
+  const antes = m.abrirSessao.mock.calls.length;
+  await passar(545_000);
+  expect(m.abrirSessao).toHaveBeenCalledTimes(antes + 1);
 }
 
 beforeEach(() => {
@@ -115,5 +130,50 @@ describe("barra do guia: andamento do roteiro (D1)", () => {
     servico((evento) => [comando(evento, "limpar", { concluido: true })]);
     await montar();
     expect(texto("data-ag-progresso")).toBe("Roteiro concluído");
+  });
+});
+
+describe("barra do guia: renovação da sessão (D2)", () => {
+  it("pausado continua Pausado, com Retomar e a etapa, e a pausa é reafirmada antes da leitura da tela", async () => {
+    servico((evento, sessao) => (sessao === 21 ? apontarEtapa2(evento) : []));
+    await montar();
+    botao("pausar").click();
+    expect(texto("data-ag-situacao")).toBe("Pausado");
+
+    await renovar();
+    expect(document.querySelectorAll("[data-ag-barra]")).toHaveLength(1);
+    expect(texto("data-ag-situacao")).toBe("Pausado");
+    expect(botao("pausar").textContent).toBe("Retomar");
+    expect(texto("data-ag-progresso")).toBe("Etapa 2 de 3");
+    expect(tiposDa(22).slice(0, 2)).toEqual(["usuario.pausou", "tela.atualizada"]);
+
+    botao("pausar").click();
+    await passar(0);
+    expect(texto("data-ag-situacao")).toBe("");
+    expect(tiposDa(22).at(-1)).toBe("usuario.retomou");
+  });
+
+  it("sem pausa, a renovação não inventa uma", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    await renovar();
+    expect(texto("data-ag-situacao")).toBe("");
+    expect(tiposDa(22)).not.toContain("usuario.pausou");
+  });
+
+  it("parado continua parado, mesmo com um serviço que não soube do Parar e com Pausar clicado depois", async () => {
+    servico(apontarEtapa2);
+    await montar();
+    botao("parar").click();
+    botao("pausar").click();
+    await renovar();
+    await passar(5_000);
+    expect(document.querySelector("[data-ag-destaque], [data-ag-cursor], [data-ag-cartao]")).toBeNull();
+    expect(texto("data-ag-situacao")).toBe("");
+    expect(tiposDa(22)).not.toContain("usuario.pausou");
+    // Uma segunda renovação também não desfaz.
+    await renovar();
+    await passar(5_000);
+    expect(tiposDa(23)).not.toContain("alvo.indisponivel");
   });
 });
