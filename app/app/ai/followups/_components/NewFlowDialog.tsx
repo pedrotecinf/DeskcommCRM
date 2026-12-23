@@ -1,15 +1,9 @@
 "use client";
 
 import { useT } from "@/hooks/i18n/useT";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 // [asioguide] Controles do guia no diálogo de novo fluxo (o diálogo, o campo e os dois botões).
-import { ATRIBUTO_ALVO, type Controle } from "@asioguide/nucleo";
-import {
-  useControle,
-  useEstadoMudou,
-  type AtributosAlvo,
-  type EmissorEstado,
-} from "@asioguide/react";
+import { useControle, type AtributosAlvo, type Controle } from "@asioguide/react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,8 +18,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateFollowupFlow } from "@/hooks/followup/useFollowupFlows";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
-// [asioguide] Mesmo destino dos `estado.mudou` das abas (evento de janela).
-import { emitirNaJanela } from "./AbasDosFollowUps";
 
 // [asioguide] Espelho de `replica/src/controles.json` do AsioGuide (o diálogo de novo fluxo e os três
 // controles de dentro). O rótulo é CHAVE de tradução, nunca o texto da tela: o `t("Criar fluxo")`
@@ -50,7 +42,7 @@ const ID_DO_DIALOGO = "dialogo-novo-fluxo" satisfies IdControleDoDialogo;
  * (o SDK só devolve `data-ag-alvo` = id), escrito aqui porque o registro mora no componente de dentro
  * do conteúdo — que só existe com o diálogo aberto — e o atributo vai no elemento que o envolve.
  */
-const ALVO_DO_DIALOGO: AtributosAlvo = { [ATRIBUTO_ALVO]: ID_DO_DIALOGO };
+const ALVO_DO_DIALOGO: AtributosAlvo = { "data-ag-alvo": ID_DO_DIALOGO };
 
 /** [asioguide] Controle pronto para `useControle`: definição canônica mais o estado atual na tela. */
 function controleDoDialogo(id: IdControleDoDialogo, habilitado: boolean): Controle {
@@ -79,8 +71,6 @@ const SEM_ALVOS: AlvosDoNovoFluxo = { nome: {}, cancelar: {}, salvar: {} };
 interface PropsControlesDoNovoFluxo {
   cancelarHabilitado: boolean;
   salvarHabilitado: boolean;
-  /** Avisa o diálogo de que os quatro controles entraram (true) ou saíram (false) do mapa. */
-  aoMudarPresenca: (noMapa: boolean) => void;
   children: (alvos: AlvosDoNovoFluxo) => ReactNode;
 }
 
@@ -98,21 +88,13 @@ interface PropsControlesDoNovoFluxo {
 function ControlesDoNovoFluxo({
   cancelarHabilitado,
   salvarHabilitado,
-  aoMudarPresenca,
   children,
 }: PropsControlesDoNovoFluxo): ReactNode {
-  // O retorno é o `ALVO_DO_DIALOGO`, que o `DialogContent` já recebe.
-  useControle(controleDoDialogo(ID_DO_DIALOGO, true));
+  // O retorno é o `ALVO_DO_DIALOGO`, que o `DialogContent` já recebe. Montado = aberto; ao fechar, o controle sai.
+  useControle(controleDoDialogo(ID_DO_DIALOGO, true), { aberto: true });
   const nome = useControle(controleDoDialogo("dialogo-novo-fluxo-nome", true));
   const cancelar = useControle(controleDoDialogo("dialogo-novo-fluxo-cancelar", cancelarHabilitado));
   const salvar = useControle(controleDoDialogo("dialogo-novo-fluxo-salvar", salvarHabilitado));
-
-  // Declarado DEPOIS dos registros (efeitos do mesmo componente rodam na ordem de declaração): quando
-  // o diálogo fica sabendo, os quatro já estão no mapa.
-  useEffect(() => {
-    aoMudarPresenca(true);
-    return () => aoMudarPresenca(false);
-  }, [aoMudarPresenca]);
 
   return children({ nome, cancelar, salvar });
 }
@@ -122,14 +104,9 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** Superfície do fluxo criado. Ausente = 'followup' (default do banco). */
   surface?: FollowupFlowSurface;
-  /**
-   * [asioguide] Destino dos `estado.mudou` do diálogo. Padrão: o evento de janela das abas. Só é
-   * chamado com o guia ligado (dentro de um `ProvedorGuia`).
-   */
-  emitir?: EmissorEstado;
 }
 
-export function NewFlowDialog({ open, onOpenChange, surface, emitir = emitirNaJanela }: Props) {
+export function NewFlowDialog({ open, onOpenChange, surface }: Props) {
   const t = useT();
   const [name, setName] = useState("");
   const create = useCreateFollowupFlow();
@@ -137,16 +114,6 @@ export function NewFlowDialog({ open, onOpenChange, surface, emitir = emitirNaJa
   // [asioguide] Os controles `dialogo-novo-fluxo*` são os de Follow-ups (rótulo `follow_ups.*`).
   const registraNoGuia = !deAtendimento;
   const salvarDesabilitado = create.isPending || name.trim().length === 0;
-
-  // [asioguide] `aberto` sai da prop `open`, mas o `true` só vale com os quatro controles no mapa: o
-  // portal do Radix monta o conteúdo um commit depois, e o guia não pode ouvir "aberto" de um diálogo
-  // que ainda não consegue achar. O `false` sai assim que `open` cai. Sem provedor, o hook é inerte.
-  const [dialogoNoMapa, setDialogoNoMapa] = useState(false);
-  useEstadoMudou(
-    open && dialogoNoMapa,
-    (aberto) => ({ controle: ID_DO_DIALOGO, estado: { aberto } }),
-    emitir,
-  );
 
   const [erro, setErro] = useState<string | null>(null);
 
@@ -242,7 +209,6 @@ export function NewFlowDialog({ open, onOpenChange, surface, emitir = emitirNaJa
           <ControlesDoNovoFluxo
             cancelarHabilitado={!create.isPending}
             salvarHabilitado={!salvarDesabilitado}
-            aoMudarPresenca={setDialogoNoMapa}
           >
             {corpo}
           </ControlesDoNovoFluxo>

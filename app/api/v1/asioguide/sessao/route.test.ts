@@ -9,6 +9,7 @@
  */
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
 
+import { conferirPonte } from "@asioguide/react/testes";
 import { decodeProtectedHeader, jwtVerify } from "jose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -338,5 +339,35 @@ describe("POST /api/v1/asioguide/sessao — token válido", () => {
     const { data } = (await corpo(res)) as { data: { token: string } };
     const { payload } = await jwtVerify(data.token, par.publica, { algorithms: ["EdDSA"] });
     expect(payload.origem).toBe(ORIGEM);
+  });
+});
+
+// O mesmo conjunto de exemplos roda na ponte de todos os produtos (P2).
+describe("POST /api/v1/asioguide/sessao — conjunto comum do AsioGuide", () => {
+  it("passa em todos os casos", async () => {
+    const erros = await conferirPonte({
+      instalacao: INSTALACAO,
+      origem: ORIGEM,
+      versaoProduto: VERSAO,
+      empresa: EMPRESA,
+      usuario: USUARIO,
+      papel: "admin",
+      chavePublica: par.publica,
+      pedir: async ({ configuracao, origem, pessoa, corpo: dados }) => {
+        ligarPonte();
+        if (configuracao === "ausente") h.env.ASIOGUIDE_INSTALACAO_ID = "";
+        if (configuracao === "invalida") h.env.ASIOGUIDE_PONTE_CHAVE_PRIVADA = "lixo";
+        h.loadAuthUser.mockResolvedValue(pessoa === "sem-login" ? null : usuario());
+        h.orgAtivaDaApi.mockResolvedValue(orgAtiva(pessoa === "papel-sem-guia" ? "viewer" : "admin"));
+        const headers: Record<string, string> = {};
+        if (origem !== "ausente") headers.origin = origem === "outra" ? "https://outra.exemplo.test" : ORIGEM;
+        const res = await POST(
+          new Request(URL_DA_ROTA, { method: "POST", headers, ...(dados ? { body: JSON.stringify(dados) } : {}) }),
+        );
+        const { data } = (await res.json()) as { data?: { token?: string } };
+        return { status: res.status, token: data?.token ?? null };
+      },
+    });
+    expect(erros).toEqual([]);
   });
 });

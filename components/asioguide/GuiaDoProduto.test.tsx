@@ -1,169 +1,131 @@
-// [asioguide] GuiaDoProduto: desligado não muda nada, viewer fica sem provedor, ligado monta o
-// provedor com a organização ativa e pede o token à ponte do produto.
+// [asioguide] O que o Deskcomm fornece ao SDK: quando liga, de onde vêm rota, parâmetros, idioma e pessoa, e o que
+// `pedirToken` devolve. Sessão, renovação, barra e Parar são do SDK e têm teste lá.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useGuia } from "@asioguide/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { ConfiguracaoDoGuia } from "@asioguide/react";
 
-import { GuiaDoProduto, ROTA_DA_PONTE, guiaLigado, rotaParametrizada } from "./GuiaDoProduto";
+import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 
-const { post, captureException } = vi.hoisted(() => ({
+import { GuiaDoProduto, ROTA_DA_PONTE, guiaLigado } from "./GuiaDoProduto";
+
+const m = vi.hoisted(() => ({
   post: vi.fn(),
   captureException: vi.fn(),
+  rota: "/app/ai/followups",
+  parametros: {} as Record<string, string>,
+  configuracoes: [] as unknown[],
+  desligar: vi.fn(),
+  acompanhar: vi.fn(),
 }));
 
-vi.mock("@/lib/api/client", () => ({ apiClient: { post } }));
-vi.mock("@sentry/nextjs", () => ({ captureException }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/ai/followups" }));
+vi.mock("./composer", () => ({ acompanharComposer: m.acompanhar }));
+
+vi.mock("@/lib/api/client", () => ({ apiClient: { post: m.post } }));
+vi.mock("@sentry/nextjs", () => ({ captureException: m.captureException }));
+vi.mock("next/navigation", () => ({ usePathname: () => m.rota, useParams: () => m.parametros }));
+vi.mock("@asioguide/react", () => ({
+  ProvedorGuia: ({ configuracao, children }: { configuracao: unknown; children: ReactNode }) => {
+    m.configuracoes.push(configuracao);
+    return <>{children}</>;
+  },
+}));
 
 const ORG = "00000000-0000-4000-8000-000000000001";
+const ANA = "00000000-0000-4000-8000-0000000000aa";
 const URL_SERVICO = "https://guia.exemplo.test";
 
-/** Diz se está dentro de um ProvedorGuia, e de qual empresa. */
-function Sonda() {
-  let empresa: string | null;
-  try {
-    empresa = useGuia().empresa;
-  } catch {
-    empresa = null;
-  }
-  return <span data-testid="sonda">{empresa ?? "sem-provedor"}</span>;
-}
-
-function Conteudo() {
-  return (
-    <>
-      <button type="button">Novo fluxo</button>
-      <Sonda />
-    </>
+/** Monta de novo a cada chamada e devolve a configuração entregue ao SDK. */
+function montar(props: Partial<{ urlServico: string; organizacao: string; usuario: string; papel: string }> = {}, idioma = "pt-BR") {
+  cleanup();
+  render(
+    <IdiomaProvider locale={idioma}>
+      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} usuario={ANA} papel="admin" {...props}>
+        <button type="button">Novo fluxo</button>
+      </GuiaDoProduto>
+    </IdiomaProvider>,
   );
+  expect(screen.getByRole("button", { name: "Novo fluxo" })).toBeInTheDocument();
+  return m.configuracoes.at(-1) as ConfiguracaoDoGuia | null;
 }
 
 beforeEach(() => {
-  // Nunca resolve: o teste não sai para o serviço; só confere que a ponte foi chamada.
-  post.mockImplementation(() => new Promise(() => {}));
+  m.configuracoes.length = 0;
+  m.rota = "/app/ai/followups";
+  m.parametros = {};
+  m.post.mockReset();
+  m.captureException.mockReset();
+  m.desligar.mockReset();
+  m.acompanhar.mockReset().mockReturnValue(m.desligar);
 });
-
-afterEach(() => {
-  cleanup();
-  post.mockReset();
-  captureException.mockReset();
-});
+afterEach(cleanup);
 
 describe("GuiaDoProduto", () => {
-  it("desligado (sem NEXT_PUBLIC_ASIOGUIDE_URL): children intactos, sem provedor e sem rede", () => {
-    render(
-      <GuiaDoProduto urlServico="" organizacao={ORG} papel="admin">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    expect(screen.getByRole("button", { name: "Novo fluxo" })).toBeInTheDocument();
-    expect(screen.getByTestId("sonda")).toHaveTextContent("sem-provedor");
-    expect(post).not.toHaveBeenCalled();
+  it.each([
+    ["sem endereço do serviço", { urlServico: "" }],
+    ["endereço só com espaços", { urlServico: "   " }],
+    ["viewer", { papel: "viewer" }],
+    ["sem organização ativa", { organizacao: "" }],
+    ["sem usuário", { usuario: "" }],
+  ])("%s: desligado, com a tela inteira", (_nome, props) => {
+    expect(montar(props)).toBeNull();
+    expect(m.post).not.toHaveBeenCalled();
   });
 
-  it("URL só com espaços conta como desligado", () => {
-    render(
-      <GuiaDoProduto urlServico="   " organizacao={ORG} papel="admin">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    expect(screen.getByTestId("sonda")).toHaveTextContent("sem-provedor");
-    expect(post).not.toHaveBeenCalled();
+  it.each(["agent", "manager", "admin"])("%s: rota, parâmetros, idioma e pessoa vêm do produto", (papel) => {
+    m.rota = "/app/contatos/joao-silva";
+    m.parametros = { id: "joao-silva" };
+    expect(montar({ papel, urlServico: `${URL_SERVICO}/ ` })).toMatchObject({
+      urlServico: URL_SERVICO,
+      rota: "/app/contatos/joao-silva",
+      parametros: { id: "joao-silva" },
+      idioma: "pt-BR",
+      pessoa: `${ORG}:${ANA}`,
+      rodapeOcupado:
+        "max(var(--rodape-ocupado, 0px), env(safe-area-inset-bottom, 0px), min(var(--asioguide-composer, 0px), 100dvh - 12rem))",
+    });
   });
 
-  it("viewer: sem provedor e sem pedir token, mesmo com o serviço configurado", () => {
-    render(
-      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} papel="viewer">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    expect(screen.getByRole("button", { name: "Novo fluxo" })).toBeInTheDocument();
-    expect(screen.getByTestId("sonda")).toHaveTextContent("sem-provedor");
-    expect(post).not.toHaveBeenCalled();
+  it("só mede o campo de escrever com o guia ligado, e para ao sair", async () => {
+    montar({ urlServico: "" });
+    await new Promise((pronto) => setTimeout(pronto, 50));
+    expect(m.acompanhar).not.toHaveBeenCalled();
+    montar();
+    await vi.waitFor(() => expect(m.acompanhar).toHaveBeenCalledOnce());
+    expect(m.desligar).not.toHaveBeenCalled();
+    cleanup();
+    expect(m.desligar).toHaveBeenCalledOnce();
   });
 
-  it("ligado: provedor presente com empresa = organização ativa, e o token é pedido à ponte", async () => {
-    render(
-      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} papel="admin">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    expect(screen.getByRole("button", { name: "Novo fluxo" })).toBeInTheDocument();
-    expect(screen.getByTestId("sonda")).toHaveTextContent(ORG);
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    expect(post).toHaveBeenCalledWith(
-      ROTA_DA_PONTE,
-      undefined,
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
+  it("a pessoa muda com a organização e com o usuário", () => {
+    const base = montar()?.pessoa;
+    expect(montar({ organizacao: "outra-org" })?.pessoa).not.toBe(base);
+    expect(montar({ usuario: "outro-usuario" })?.pessoa).not.toBe(base);
   });
 
-  it("agent também recebe o guia", () => {
-    render(
-      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} papel="agent">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    expect(screen.getByTestId("sonda")).toHaveTextContent(ORG);
+  it("o idioma é o da tela, e não um valor fixo", () => {
+    expect(montar({}, "es")?.idioma).toBe("es");
   });
 
-  it("ponte recusou: a tela segue inteira e a falha é relatada, não engolida", async () => {
+  it("pedirToken chama a ponte com o sinal do guia e devolve só o token", async () => {
+    m.post.mockResolvedValue({ data: { token: "token-de-teste", expira: 1 } });
+    const sinal = new AbortController().signal;
+    await expect(montar()?.pedirToken(sinal)).resolves.toBe("token-de-teste");
+    expect(m.post).toHaveBeenCalledExactlyOnceWith(ROTA_DA_PONTE, undefined, expect.objectContaining({ signal: sinal }));
+  });
+
+  it("ponte que recusa rejeita, e a falha do guia vai ao Sentry como aviso", async () => {
     const recusa = new Error("ponte recusou");
-    post.mockImplementation(() => Promise.reject(recusa));
-
-    render(
-      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} papel="manager">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-
-    await waitFor(() => expect(captureException).toHaveBeenCalledTimes(1));
-    expect(captureException).toHaveBeenCalledWith(
-      recusa,
-      expect.objectContaining({ tags: { area: "asioguide", etapa: "conexao" } }),
-    );
-    expect(screen.getByRole("button", { name: "Novo fluxo" })).toBeInTheDocument();
-    expect(screen.getByTestId("sonda")).toHaveTextContent(ORG);
-  });
-
-  it("desmontar aborta o pedido em voo", async () => {
-    const { unmount } = render(
-      <GuiaDoProduto urlServico={URL_SERVICO} organizacao={ORG} papel="admin">
-        <Conteudo />
-      </GuiaDoProduto>,
-    );
-    await waitFor(() => expect(post).toHaveBeenCalled());
-    const opcoes = post.mock.calls[0]?.[2] as { signal: AbortSignal };
-
-    unmount();
-
-    expect(opcoes.signal.aborted).toBe(true);
+    m.post.mockRejectedValue(recusa);
+    const configuracao = montar();
+    await expect(configuracao?.pedirToken(new AbortController().signal)).rejects.toBe(recusa);
+    configuracao?.aoErro?.(recusa);
+    expect(m.captureException).toHaveBeenCalledExactlyOnceWith(recusa, { level: "warning", tags: { area: "asioguide" } });
   });
 });
 
-describe("guiaLigado", () => {
-  it("exige URL do serviço e papel agent ou acima", () => {
-    expect(guiaLigado(URL_SERVICO, "admin")).toBe(true);
-    expect(guiaLigado(URL_SERVICO, "manager")).toBe(true);
-    expect(guiaLigado(URL_SERVICO, "agent")).toBe(true);
-    expect(guiaLigado(URL_SERVICO, "viewer")).toBe(false);
-    expect(guiaLigado(URL_SERVICO, null)).toBe(false);
-    expect(guiaLigado("", "admin")).toBe(false);
-    expect(guiaLigado(undefined, "admin")).toBe(false);
-  });
-});
-
-describe("rotaParametrizada", () => {
-  it("mantém segmentos literais e troca valores por :id", () => {
-    expect(rotaParametrizada("/app/ai/followups")).toBe("/app/ai/followups");
-    expect(rotaParametrizada("/app/inbox/0f6c2b1e-1d2a-4c3b-9e8f-123456789abc")).toBe("/app/inbox/:id");
-    expect(rotaParametrizada("/app/leads/123/")).toBe("/app/leads/:id");
-    expect(rotaParametrizada("/")).toBe("/");
-    expect(rotaParametrizada("")).toBe("/");
-  });
+it("guiaLigado exige o serviço e papel agent ou acima", () => {
+  for (const papel of ["admin", "manager", "agent"]) expect(guiaLigado(URL_SERVICO, papel)).toBe(true);
+  for (const papel of ["viewer", null, undefined, "owner"]) expect(guiaLigado(URL_SERVICO, papel)).toBe(false);
+  for (const url of ["", "  ", null, undefined]) expect(guiaLigado(url, "admin")).toBe(false);
 });

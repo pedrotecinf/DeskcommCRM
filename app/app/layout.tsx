@@ -388,6 +388,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         key={`${activeOrg?.orgId ?? ""}:${user.id}`}
         urlServico={env.NEXT_PUBLIC_ASIOGUIDE_URL}
         organizacao={activeOrg?.orgId ?? ""}
+        usuario={user.id}
         papel={activeOrg?.role ?? ""}
       >
       <AtalhosDoMenuProvider atalhos={atalhos}>

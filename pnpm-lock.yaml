@@ -23,7 +23,6 @@ overrides:
   browserslist: ^4.28.8
   seroval: ^1.6.3
   source-map-js: ^1.2.2
-  '@asioguide/nucleo': file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz
 
 patchedDependencies:
   '@react-pdf/hyphenate':
@@ -43,12 +42,9 @@ importers:
       '@ai-sdk/openai':
         specifier: ^4.0.133
         version: 4.0.133(zod@4.6.7)
-      '@asioguide/nucleo':
-        specifier: file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz
-        version: file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz(zod@4.6.7)
       '@asioguide/react':
-        specifier: file:vendor/asioguide/asioguide-react-0.0.0.tgz
-        version: file:vendor/asioguide/asioguide-react-0.0.0.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+        specifier: file:vendor/asioguide/asioguide-react-1.0.0.tgz
+        version: file:vendor/asioguide/asioguide-react-1.0.0.tgz(@types/react@19.3.3)(react@19.3.1)(zod@4.6.7)
       '@emoji-mart/data':
         specifier: ^1.2.1
         version: 1.2.1
@@ -398,16 +394,15 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@asioguide/nucleo@file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz':
-    resolution: {integrity: sha512-+A9iujS9qmnKEKoEv10QuEmrFpdn2nzYJMFX0WaJ0FKtqqwV5P/1Yx/HfvMvHtTrj03STGD+ffRPuffAO19seA==, tarball: file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz}
-    version: 0.0.0
-
-  '@asioguide/react@file:vendor/asioguide/asioguide-react-0.0.0.tgz':
-    resolution: {integrity: sha512-cbEwCro1CMaEPInMYVGz3D9LEhhCx4skIcPT31afqJKquzy4L+tlJaeJe81cINrCHRJIKzBcpAPdqSfQbcbLyQ==, tarball: file:vendor/asioguide/asioguide-react-0.0.0.tgz}
-    version: 0.0.0
+  '@asioguide/react@file:vendor/asioguide/asioguide-react-1.0.0.tgz':
+    resolution: {integrity: sha512-ebA1hN97ynHcog4jhOof8L7+gYIvvbg7yNZcoA3c4MyVSKmoQfYZgErLxAibo0iaXHtxa976RF3f725bzOAlPw==, tarball: file:vendor/asioguide/asioguide-react-1.0.0.tgz}
+    version: 1.0.0
     peerDependencies:
+      '@types/react': ^19.0.0
       react: ^19.0.0
-      react-dom: ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@axe-core/playwright@4.14.1':
     resolution: {integrity: sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg==}
@@ -5989,19 +5984,12 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@asioguide/nucleo@file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz(zod@4.6.7)':
+  '@asioguide/react@file:vendor/asioguide/asioguide-react-1.0.0.tgz(@types/react@19.3.3)(react@19.3.1)(zod@4.6.7)':
     dependencies:
       '@ag-ui/client': 1.0.5(zod@4.6.7)
-      '@ag-ui/core': 1.0.5(zod@4.6.7)
-      ajv: 8.20.0
-    transitivePeerDependencies:
-      - zod
-
-  '@asioguide/react@file:vendor/asioguide/asioguide-react-0.0.0.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)':
-    dependencies:
-      '@asioguide/nucleo': file:vendor/asioguide/asioguide-nucleo-0.0.0.tgz(zod@4.6.7)
       react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.3.3
     transitivePeerDependencies:
       - zod
 

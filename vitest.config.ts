@@ -36,6 +36,7 @@ export default defineConfig({
       "dist",
       ".claude/**",
       "tests/e2e/**",
+      "tests/e2e-guia/**", // [asioguide] bateria do guia, no Playwright
       "tests/invariants/**",
       "tests/mysql/**",
       "tests/journeys/**",

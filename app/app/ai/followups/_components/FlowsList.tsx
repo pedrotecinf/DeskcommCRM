@@ -6,8 +6,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 // [asioguide] Controles do guia nos botões de criação (comecar-de-modelo, novo-fluxo).
-import type { Controle } from "@asioguide/nucleo";
-import { useControle, type AtributosAlvo } from "@asioguide/react";
+import { useControle, type AtributosAlvo, type Controle } from "@asioguide/react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

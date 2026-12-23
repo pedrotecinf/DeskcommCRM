@@ -13,21 +13,19 @@
  * da tela: o `t("Fluxos")` do Deskcomm continua só no que a pessoa vê.
  *
  * ─── Estado ────────────────────────────────────────────────────────────────────────────────
- * Trocar de aba emite `estado.mudou` (`selecionado: true` na aba ativada). Os
- * `useControle` vêm ANTES do `useEstadoMudou`: efeitos do mesmo componente rodam na ordem de
- * declaração, então o painel novo já está marcado visível no mapa quando o evento sai.
+ * Cada aba declara se está selecionada; quem compara e avisa o serviço é o SDK. Aba inativa também
+ * declara: é assim que o guia sabe que a pessoa saiu da aba do passo.
  *
  * ─── Sem guia = exatamente como antes ──────────────────────────────────────────────────────
  * Fora de um `ProvedorGuia` (instalação sem `NEXT_PUBLIC_ASIOGUIDE_URL`, ou papel viewer) os
- * hooks do SDK ficam inertes: não registram, não validam e não emitem. As abas seguem
+ * hooks do SDK ficam inertes: não registram nada. As abas seguem
  * operáveis e o DOM só ganha o atributo `data-ag-alvo`, igual com o guia ligado ou não.
  *
  * Modo Professor: nada aqui aciona botão, salva fluxo ou chama escrita.
  */
 import { useState, type ReactNode } from "react";
 
-import type { Controle, EventoEstadoMudou } from "@asioguide/nucleo";
-import { useControle, useEstadoMudou, type EmissorEstado } from "@asioguide/react";
+import { useControle, type Controle } from "@asioguide/react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
@@ -51,11 +49,6 @@ const CONTROLES_DAS_ABAS = {
 
 export type IdControleDasAbas = keyof typeof CONTROLES_DAS_ABAS;
 
-const ID_ABA = { fluxos: "aba-fluxos", fila: "aba-fila" } as const satisfies Record<
-  AbaDosFollowUps,
-  IdControleDasAbas
->;
-
 /** Controle pronto para `useControle`: definição canônica mais o estado atual na tela. */
 function controleDasAbas(id: IdControleDasAbas, visivel: boolean): Controle {
   const definicao = CONTROLES_DAS_ABAS[id];
@@ -73,44 +66,23 @@ function ehAba(valor: string): valor is AbaDosFollowUps {
   return valor === "fluxos" || valor === "fila";
 }
 
-/**
- * Nome do evento de janela que leva o `estado.mudou` das abas até quem fala com o serviço.
- * O detalhe é o evento já conferido pelo contrato 5.2 (o SDK valida antes de entregar).
- */
-export const EVENTO_DE_ESTADO_DO_GUIA = "asioguide:estado.mudou";
-
-/** Emissor padrão: entrega o `estado.mudou` como evento de janela. Só é chamado com provedor. */
-export const emitirNaJanela: EmissorEstado = (evento: EventoEstadoMudou) => {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent<EventoEstadoMudou>(EVENTO_DE_ESTADO_DO_GUIA, { detail: evento }));
-};
-
 export interface PropsAbasDosFollowUps {
   /** Lista inicial de fluxos, lida pela página no servidor (como antes). */
   flows: FollowupFlowPointerRow[];
   /** Fluxos (edição) exige manager+; a Fila é de qualquer membro (gate dentro das abas). */
   canWrite: boolean;
-  /** Destino dos `estado.mudou`. Padrão: evento de janela (`EVENTO_DE_ESTADO_DO_GUIA`). */
-  emitir?: EmissorEstado;
 }
 
-export function AbasDosFollowUps({
-  flows,
-  canWrite,
-  emitir = emitirNaJanela,
-}: PropsAbasDosFollowUps): ReactNode {
+export function AbasDosFollowUps({ flows, canWrite }: PropsAbasDosFollowUps): ReactNode {
   const t = useT();
   const [aba, setAba] = useState<AbaDosFollowUps>(ABA_INICIAL);
 
-  // Registro primeiro (ordem dos efeitos): o mapa já reflete o painel visível quando o evento sai.
   const alvoAbas = useControle(controleDasAbas("abas-follow-ups", true));
-  const alvoAbaFluxos = useControle(controleDasAbas("aba-fluxos", true));
-  const alvoAbaFila = useControle(controleDasAbas("aba-fila", true));
+  const alvoAbaFluxos = useControle(controleDasAbas("aba-fluxos", true), { selecionado: aba === "fluxos" });
+  const alvoAbaFila = useControle(controleDasAbas("aba-fila", true), { selecionado: aba === "fila" });
   // O Radix mantém o elemento do painel inativo na tela, oculto (`hidden`) e sem conteúdo.
   const alvoPainelFluxos = useControle(controleDasAbas("painel-fluxos", aba === "fluxos"));
   const alvoPainelFila = useControle(controleDasAbas("painel-fila", aba === "fila"));
-
-  useEstadoMudou(aba, (atual) => ({ controle: ID_ABA[atual], estado: { selecionado: true } }), emitir);
 
   const aoTrocarDeAba = (valor: string): void => {
     if (ehAba(valor)) setAba(valor);
