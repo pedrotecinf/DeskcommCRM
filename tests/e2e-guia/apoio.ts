@@ -15,6 +15,10 @@ export const PONTE = "/api/v1/asioguide/sessao";
 export const FOLLOW_UPS = "/app/ai/followups";
 export const NOVO_FLUXO = "follow-ups-novo-fluxo";
 export const LER_FILA = "follow-ups-leitura-fila";
+export const INBOX = "/app/inbox";
+export const RESPOSTAS = "/app/templates";
+export const ATENDER = "inbox-atender-conversa";
+export const RESPOSTAS_RAPIDAS = "respostas-rapidas-criar-e-usar";
 export const TELAS = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -211,12 +215,40 @@ export async function capturar(page: Page, nome: string): Promise<void> {
   await page.screenshot({ path: join(pasta, `${nome}.png`) });
 }
 
-/** Uma conversa aberta e já atribuída à pessoa, na empresa dela. */
-export async function criarConversa(pessoa: Pessoa): Promise<string> {
+/** Uma conversa aberta na empresa da pessoa, já dela ou, sem dono, esperando na Fila. */
+export async function criarConversa(pessoa: Pessoa, semDono = false): Promise<string> {
   const organization_id = pessoa.orgs[0]!.id;
   const inserir = async (tabela: string, linha: object): Promise<string> =>
     (sem(await banco.from(tabela).insert({ organization_id, ...linha }).select("id").single()) as { id: string }).id;
   const channel_session_id = await inserir("channel_sessions", { waha_session_name: `guia-${pessoa.id.slice(0, 8)}`, display_name: "Número da prova", webhook_secret_encrypted: "\\x00" });
   const contact_id = await inserir("contacts", { display_name: "Contato da prova" });
-  return inserir("conversations", { channel_session_id, contact_id, status: "open", assigned_to_user_id: pessoa.id });
+  return inserir("conversations", { channel_session_id, contact_id, status: "open", assigned_to_user_id: semDono ? null : pessoa.id });
+}
+
+/** O que há gravado no atendimento da empresa: é o que não pode mudar por causa do guia. */
+export async function atendimentoDa(pessoa: Pessoa): Promise<{ conversas: unknown; mensagens: number; notas: number; respostas: number }> {
+  const organization_id = pessoa.orgs[0]!.id;
+  const contar = async (tabela: string): Promise<number> => {
+    const { count, error } = await banco.from(tabela).select("id", { count: "exact", head: true }).eq("organization_id", organization_id);
+    if (error) throw new Error(`${tabela}: ${error.message}`);
+    return count ?? 0;
+  };
+  return {
+    conversas: sem(await banco.from("conversations").select("id, status, assigned_to_user_id").eq("organization_id", organization_id)),
+    mensagens: await contar("messages"),
+    notas: await contar("conversation_notes"),
+    respostas: await contar("message_templates"),
+  };
+}
+
+/** Tudo que a página pede para gravar no produto. A ponte do guia não grava nada do produto. */
+export function ouvirGravacoes(page: Page): string[] {
+  const vistas: string[] = [];
+  page.on("request", (pedido) => {
+    const { pathname, host } = new URL(pedido.url());
+    if (["GET", "HEAD", "OPTIONS"].includes(pedido.method()) || pedido.url().startsWith(SERVICO) || pathname === PONTE) return;
+    if (host !== new URL(page.url()).host && !pathname.startsWith("/rest/v1")) return;
+    vistas.push(`${pedido.method()} ${pathname.replace(/[0-9a-f-]{36}/g, ":id")}`);
+  });
+  return vistas;
 }

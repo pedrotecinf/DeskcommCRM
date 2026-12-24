@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 
+import { useAlvo } from "@/components/asioguide/alvo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,6 +123,7 @@ interface UpdateInput {
 export function TemplateFormDialog({ open, onOpenChange, canShare, template, grupos = [] }: Props) {
   const t = useT();
   const isEdit = !!template;
+  const alvoDoDialogo = useAlvo("dialogo-resposta-rapida", "dialog", { aberto: open }, open);
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
   const [shortcut, setShortcut] = React.useState("");
@@ -399,7 +401,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent {...alvoDoDialogo}>
         <DialogHeader>
           <DialogTitle>{isEdit ? t("Editar resposta rápida") : t("Nova resposta rápida")}</DialogTitle>
           <DialogDescription>

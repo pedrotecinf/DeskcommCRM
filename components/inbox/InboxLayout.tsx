@@ -28,6 +28,7 @@ import { useConversation, isNotFound } from "@/hooks/inbox/useConversation";
 import { useParticipantesDaConversa } from "@/hooks/inbox/useParticipantesDaConversa";
 import { filtrarListaProtegida, useRecuperacaoDaConversa } from "@/hooks/inbox/useRecuperacaoDaConversa";
 import { useTrocaDeOrganizacaoDaConversa } from "@/hooks/inbox/useTrocaDeOrganizacaoDaConversa";
+import { useAlvo } from "@/components/asioguide/alvo";
 import { ConversationList } from "./ConversationList";
 import { CoresDosCanaisProvider } from "@/hooks/channels/useCoresDosCanais";
 import { BarraDeAcoesEmLote } from "./BarraDeAcoesEmLote";
@@ -683,6 +684,9 @@ function InboxNoEscopo({
   useEffect(() => {
     if (estado === "confirmada" && single.error) registrarFalha(single.error);
   }, [estado, single.error, registrarFalha]);
+  // [asioguide] A conversa se declara sempre, aberta ou não: é o que o guia espera da pessoa.
+  const alvoDaLista = useAlvo("lista-de-conversas", "region");
+  const alvoDaConversa = useAlvo("conversa-aberta", "region", { aberto: selectedConversation !== null });
   const conversaDoComposer = selectedConversation?.id ?? (recuperando ? selectedId : null);
   const trocarSelecao = useCallback((proxima: string | null) => {
     if (proxima === selectedId) return;
@@ -1194,6 +1198,7 @@ function InboxNoEscopo({
       */}
       <ColunaDaInbox
         ref={listaRef}
+        {...alvoDaLista}
         coluna="lista"
         className={cn(
           /* A reserva do botão flutuante "Nova conversa" (#5465) mora DENTRO
@@ -1307,6 +1312,7 @@ function InboxNoEscopo({
       */}
       <ColunaDaInbox
         ref={conversaRef}
+        {...alvoDaConversa}
         coluna="conversa"
         data-teclado-aberto={tecladoAberto ? "" : undefined}
         /* `h-full min-h-0 min-w-0` fica escrito AQUI, e não só no

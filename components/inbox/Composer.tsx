@@ -10,6 +10,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
+import { useAlvo } from "@/components/asioguide/alvo";
 import { PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
@@ -362,6 +363,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // campo vazio), o próximo `/` volta a abrir o menu.
   if (menuDismissed && !slash.open) setMenuDismissed(false);
   const menuOpen = mode === "reply" && slash.open && !menuDismissed;
+  // [asioguide] O guia sabe o modo e se a lista do `/` abriu; o texto digitado nunca vai a ele.
+  const alvoDoCampo = useAlvo("campo-de-resposta", "group", { expandido: menuOpen });
+  const alvoResponder = useAlvo("modo-responder", "button", { selecionado: mode === "reply" });
+  const alvoNota = useAlvo("modo-nota-interna", "button", { selecionado: mode === "note" });
 
   /**
    * QUAL DAS DUAS FORMAS DA ASSISTÊNCIA APARECE (issue #3027).
@@ -1100,6 +1105,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   return (
     <>
       <div
+        {...alvoDoCampo}
         data-testid="composer"
         hidden={suspenso}
         inert={suspenso}
@@ -1238,6 +1244,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         <div className="mb-1.5 flex gap-1">
           <button
             type="button"
+            {...alvoResponder}
             onClick={() => setMode("reply")}
             className={cn(
               "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
@@ -1250,6 +1257,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           </button>
           <button
             type="button"
+            {...alvoNota}
             onClick={() => setMode("note")}
             className={cn(
               "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",

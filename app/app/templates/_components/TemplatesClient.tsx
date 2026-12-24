@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { DropResult } from "@hello-pangea/dnd";
 
+import { useAlvo } from "@/components/asioguide/alvo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,6 +99,8 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_KEY }),
   });
   const [formOpen, setFormOpen] = React.useState(false);
+  const alvoDeCriar = useAlvo("nova-resposta-rapida", "button");
+  const alvoDaLista = useAlvo("lista-de-respostas", "region");
   const [editing, setEditing] = React.useState<MessageTemplate | null>(null);
   // A ordem que o dedo do operador acabou de desenhar, enquanto o servidor não
   // respondeu. `null` = a tela segue a lista do servidor (o caso normal). A
@@ -324,7 +327,7 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
         {/* A ação principal vem PRIMEIRO: o grupo é opcional, e quem chega à
             tela procurando "criar" acha a resposta rápida antes do grupo. */}
-        <Button type="button" onClick={openNew} className="w-full sm:w-auto">
+        <Button type="button" {...alvoDeCriar} onClick={openNew} className="w-full sm:w-auto">
           <Plus /> {t("Nova resposta rápida")}
         </Button>
         {/* Só `manager+` cria grupo: é estrutura da organização, e a policy
@@ -348,26 +351,28 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
           </>
         )}
       </div>
-      {!templates?.length ? (
-        <p className="text-sm text-muted-foreground">{t("Nenhuma resposta rápida ainda.")}</p>
-      ) : (
-        <ListaDeRespostas
-          templates={lista}
-          grupos={grupos}
-          podeMover={canModify}
-          onEditar={openEdit}
-          onExcluir={(template) =>
-            del.mutate(template.id, {
-              onSuccess: () => toast.success(t("Resposta rápida excluída.")),
-            })
-          }
-          aoSoltar={aoSoltar}
-          podeGerirGrupos={canShare}
-          onRenomearGrupo={(grupo) => setGrupoEmEdicao({ id: grupo.id, nome: grupo.name })}
-          onExcluirGrupo={(grupo) => excluirGrupo.mutate(grupo.id)}
-          onMoverGrupo={moverGrupoNaLista}
-        />
-      )}
+      <div {...alvoDaLista}>
+        {!templates?.length ? (
+          <p className="text-sm text-muted-foreground">{t("Nenhuma resposta rápida ainda.")}</p>
+        ) : (
+          <ListaDeRespostas
+            templates={lista}
+            grupos={grupos}
+            podeMover={canModify}
+            onEditar={openEdit}
+            onExcluir={(template) =>
+              del.mutate(template.id, {
+                onSuccess: () => toast.success(t("Resposta rápida excluída.")),
+              })
+            }
+            aoSoltar={aoSoltar}
+            podeGerirGrupos={canShare}
+            onRenomearGrupo={(grupo) => setGrupoEmEdicao({ id: grupo.id, nome: grupo.name })}
+            onExcluirGrupo={(grupo) => excluirGrupo.mutate(grupo.id)}
+            onMoverGrupo={moverGrupoNaLista}
+          />
+        )}
+      </div>
       <TemplateFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}

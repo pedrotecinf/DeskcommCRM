@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import type * as SdkReact from "@asioguide/react";
 import { conferirControles, criarColetor } from "@asioguide/react/testes";
 
-import { CONTROLES_PUBLICADOS } from "@/components/asioguide/controles";
+import { CONTROLES_DO_ATENDIMENTO, CONTROLES_PUBLICADOS } from "@/components/asioguide/controles";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 
 import { AbasDosFollowUps } from "./AbasDosFollowUps";
@@ -65,7 +65,8 @@ async function percorrer(canWrite: boolean): Promise<string[]> {
 describe("controles de Follow-ups (R3)", () => {
   it("a tela real registra a lista publicada, e nenhum roteiro válido fica sem controle", async () => {
     expect(VERSAO).not.toBe("");
-    const registrados = await percorrer(true);
+    // Os das outras telas são cobrados, um a um, em `components/asioguide/controles.test.tsx`.
+    const registrados = [...(await percorrer(true)), ...CONTROLES_DO_ATENDIMENTO];
     const base = { produto: "deskcomm", versao: VERSAO, publicados: CONTROLES_PUBLICADOS, registrados };
     expect(conferirControles(base)).toEqual([]);
 

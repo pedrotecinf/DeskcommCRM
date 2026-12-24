@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Alvo, useAlvo } from "@/components/asioguide/alvo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RotuloDoCanal } from "@/components/channels/RotuloDoCanal";
@@ -164,6 +165,7 @@ export function ConversationHeader({
   const automaticoDaOrg = useAutomaticoAtivo();
   const [reassignOpen, setReassignOpen] = useState(false);
   const [confirmFecharOpen, setConfirmFecharOpen] = useState(false);
+  const alvoDaConfirmacao = useAlvo("dialogo-fechar-conversa", "alertdialog", { aberto: confirmFecharOpen }, confirmFecharOpen);
   /**
    * A ESCOLHA AO FECHAR (#3313, item 1), e ela começa MARCADA em "devolver".
    *
@@ -679,23 +681,28 @@ export function ConversationHeader({
           </Button>
         )}
         {!encerrada && (
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="acao-fechar"
-            disabled={close.isPending}
-            // GUIA CURTA (#3003): "Fechar" sozinho não distingue encerrar de
-            // arquivar — que é o clique errado relatado na issue. A guia diz o que
-            // muda e o que continua disponível depois (reabrir).
-            title={t("Encerra o atendimento. Depois você pode reabrir a conversa.")}
-            onClick={() => {
-              // Padrão marcado a cada abertura: a escolha é DESTA conversa.
-              setDevolverAoFechar(true);
-              setConfirmFecharOpen(true);
-            }}
-          >
-            {t("Fechar")}
-          </Button>
+          <Alvo id="fechar-conversa" papel="button">
+            {(alvo) => (
+              <Button
+                {...alvo}
+                size="sm"
+                variant="outline"
+                data-testid="acao-fechar"
+                disabled={close.isPending}
+                // GUIA CURTA (#3003): "Fechar" sozinho não distingue encerrar de
+                // arquivar — que é o clique errado relatado na issue. A guia diz o que
+                // muda e o que continua disponível depois (reabrir).
+                title={t("Encerra o atendimento. Depois você pode reabrir a conversa.")}
+                onClick={() => {
+                  // Padrão marcado a cada abertura: a escolha é DESTA conversa.
+                  setDevolverAoFechar(true);
+                  setConfirmFecharOpen(true);
+                }}
+              >
+                {t("Fechar")}
+              </Button>
+            )}
+          </Alvo>
         )}
         {encerrada && <Button size="sm" variant="outline" data-testid="acao-reabrir" disabled={reopen.isPending}
           // GUIA CURTA (#3003): o par de "Fechar" precisa da mesma clareza — o
@@ -1042,7 +1049,7 @@ export function ConversationHeader({
         />
       )}
       <AlertDialog open={confirmFecharOpen} onOpenChange={setConfirmFecharOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent {...alvoDaConfirmacao}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("Fechar esta conversa?")}</AlertDialogTitle>
             <AlertDialogDescription>

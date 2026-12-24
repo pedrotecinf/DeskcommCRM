@@ -25,7 +25,8 @@ for (const tela of TELAS) {
         await expect(page.locator("[data-ag-destaque]")).toHaveCount(0);
         if (papel === "admin") await capturar(page, `${nome}-0-convite`);
         await page.locator(BOTAO).click();
-        await expect(page.locator("[data-ag-lista] [data-ag-roteiro]")).toHaveCount(1);
+        // O desta tela e os dois do atendimento, que começam em outras.
+        await expect(page.locator("[data-ag-lista] [data-ag-roteiro]")).toHaveCount(3);
         if (papel === "admin") await capturar(page, `${nome}-0-lista`);
         await page.locator(`[data-ag-lista] [data-ag-roteiro="${NOVO_FLUXO}"]`).click();
 

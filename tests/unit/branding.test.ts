@@ -359,6 +359,12 @@ const MARCA_CONGELADA: Record<string, EntradaDeMarca> = {
       "fixture que reproduz o CHANGELOG real, incluindo as URLs do repositório no GitHub. A marca aqui é o nome do repositório upstream, que o clone não renomeia",
     marcas: ["deskcommcrm", "deskcommcrm", "deskcommcrm"],
   },
+  "components/asioguide/controles.test.tsx": {
+    categoria: "DEV",
+    motivo:
+      "id do produto no catálogo do guia, que o teste entrega ao conferidor de controles para escolher os roteiros. Não é texto de tela, e trocar deixa o teste sem roteiro nenhum para conferir",
+    marcas: ["deskcomm"],
+  },
 
   // ─── PADRAO — a marca padrão precisa existir em algum lugar. ───
   "lib/branding.ts": {
