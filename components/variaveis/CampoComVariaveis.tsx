@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import type { AtributosAlvo } from "@asioguide/react";
+
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SeletorDeVariavel, type AtalhoDeVariavel } from "@/components/variaveis/SeletorDeVariavel";
@@ -32,6 +34,7 @@ export function CampoComVariaveis({
   ajuda,
   obrigatorio,
   maxLength,
+  alvo,
 }: {
   id?: string;
   rotulo: string;
@@ -45,6 +48,8 @@ export function CampoComVariaveis({
   ajuda?: string;
   obrigatorio?: boolean;
   maxLength?: number;
+  /** [asioguide] O `data-ag-alvo` do campo, na tela que o publica para o guia. */
+  alvo?: AtributosAlvo;
 }) {
   const campoRef = React.useRef<HTMLTextAreaElement>(null);
   // `useId` é HOOK: chamado incondicionalmente, e só o valor é descartado quando
@@ -80,6 +85,7 @@ export function CampoComVariaveis({
         placeholder={placeholder}
         required={obrigatorio}
         maxLength={maxLength}
+        {...alvo}
       />
       <PreviaComValores texto={valor} fonte={fonte} />
       {ajuda ? <p className="text-xs text-muted-foreground">{ajuda}</p> : null}

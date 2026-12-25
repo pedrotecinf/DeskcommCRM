@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
     ASIOGUIDE_PONTE_CHAVE_PRIVADA: "",
     ASIOGUIDE_ORIGEM: "",
     ASIOGUIDE_VERSAO_PRODUTO: "",
+    ASIOGUIDE_MODO_MAXIMO: "",
+    ASIOGUIDE_MODO_PAPEIS: "",
     NEXT_PUBLIC_ASIOGUIDE_URL: "",
   },
   loadAuthUser: vi.fn(),
@@ -77,6 +79,8 @@ function ligarPonte(): void {
   h.env.ASIOGUIDE_PONTE_CHAVE_PRIVADA = par.privadaPem;
   h.env.ASIOGUIDE_ORIGEM = ORIGEM;
   h.env.ASIOGUIDE_VERSAO_PRODUTO = VERSAO;
+  h.env.ASIOGUIDE_MODO_MAXIMO = "";
+  h.env.ASIOGUIDE_MODO_PAPEIS = "";
   h.env.NEXT_PUBLIC_ASIOGUIDE_URL = "https://guia.exemplo.com.br";
 }
 
@@ -316,6 +320,33 @@ describe("POST /api/v1/asioguide/sessao — token válido", () => {
       expect(JSON.stringify(payload)).not.toContain(EMAIL);
     },
   );
+
+  it.each([
+    // modo, papéis, o que recebem admin, manager e agent
+    ["piloto", "admin", ["piloto", "professor", "professor"]],
+    ["copiloto", " admin , manager ", ["copiloto", "copiloto", "professor"]],
+    [" piloto ", "admin,manager,agent", ["piloto", "piloto", "piloto"]],
+    ["", "admin", ["professor", "professor", "professor"]],
+    ["professor", "admin", ["professor", "professor", "professor"]],
+    ["Piloto", "admin", ["professor", "professor", "professor"]],
+    ["autonomo", "admin", ["professor", "professor", "professor"]],
+    ["piloto", "", ["professor", "professor", "professor"]],
+    ["piloto", "admin,", ["professor", "professor", "professor"]],
+    ["piloto", "admin,gerente", ["professor", "professor", "professor"]],
+    ["piloto", "admin;manager", ["professor", "professor", "professor"]],
+    ["piloto", "admin,viewer", ["professor", "professor", "professor"]],
+  ])("modo %j para os papéis %j: só sobe para quem está na lista, e o que é torto vale professor", async (modo, papeis, esperado) => {
+    h.env.ASIOGUIDE_MODO_MAXIMO = modo;
+    h.env.ASIOGUIDE_MODO_PAPEIS = papeis;
+    const recebidos: unknown[] = [];
+    for (const papel of ["admin", "manager", "agent"]) {
+      h.orgAtivaDaApi.mockResolvedValue(orgAtiva(papel));
+      const { data } = (await corpo(await POST(pedido()))) as { data: { token: string } };
+      const { payload } = await jwtVerify(data.token, par.publica, { algorithms: ["EdDSA"] });
+      recebidos.push(payload.modo_maximo);
+    }
+    expect(recebidos).toEqual(esperado);
+  });
 
   it("cada emissão tem id_unico próprio", async () => {
     const a = (await corpo(await POST(pedido()))) as { data: { token: string } };

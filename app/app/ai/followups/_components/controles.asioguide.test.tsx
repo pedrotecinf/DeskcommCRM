@@ -3,24 +3,26 @@
 // controle declara (papel, estado) e o que o atendente NÃO registra.
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as SdkReact from "@asioguide/react";
 import { conferirControles, criarColetor } from "@asioguide/react/testes";
 
 import { CONTROLES_DO_ATENDIMENTO, CONTROLES_PUBLICADOS } from "@/components/asioguide/controles";
+import { registrarRetentativa } from "@/lib/api/registro-de-retentativa";
+import { ApiError } from "@/lib/api/types";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 
 import { AbasDosFollowUps } from "./AbasDosFollowUps";
 import { FlowsList } from "./FlowsList";
 
-const m = vi.hoisted(() => ({ criar: vi.fn(), declarado: new Map<string, { controle: unknown; estado: unknown }>() }));
+const m = vi.hoisted(() => ({ criar: vi.fn(), declarado: new Map<string, { controle: unknown; estado: unknown; acoes: SdkReact.AcoesDoControle | undefined }>() }));
 
 vi.mock("@asioguide/react", async (importar) => {
   const real = await importar<typeof SdkReact>();
-  const useControle: typeof real.useControle = (controle, estado) => {
-    m.declarado.set(controle.id, { controle, estado });
-    return real.useControle(controle, estado);
+  const useControle: typeof real.useControle = (controle, estado, acoes) => {
+    m.declarado.set(controle.id, { controle, estado, acoes });
+    return real.useControle(controle, estado, acoes);
   };
   return { ...real, useControle };
 });
@@ -117,6 +119,68 @@ describe("controles de Follow-ups (R3)", () => {
     expect(m.declarado.get("dialogo-novo-fluxo-salvar")?.controle).toMatchObject({ habilitado: true });
     expect(JSON.stringify([...m.declarado.values()])).not.toContain("Aurora");
     expect(m.criar).not.toHaveBeenCalled();
+  });
+
+  describe("pelo guia (Piloto e Copiloto)", () => {
+    interface Fim { onSuccess: () => void; onError: (erro: unknown) => void }
+    const acao = (id: string, nome: string) => m.declarado.get(id)!.acoes![nome]!;
+    async function preparar(): Promise<void> {
+      render(<AbasDosFollowUps flows={[]} canWrite />);
+      await act(async () => { await acao("novo-fluxo", "abrir-dialogo").executar(null); });
+      await screen.findByRole("dialog");
+      expect(m.declarado.get("dialogo-novo-fluxo-nome")?.estado).toEqual({ preenchido: false });
+      await act(async () => { await acao("dialogo-novo-fluxo-nome", "preencher").executar("Clínica Aurora"); });
+      expect(m.declarado.get("dialogo-novo-fluxo-nome")?.estado).toEqual({ preenchido: true });
+      const { confere } = acao("dialogo-novo-fluxo-nome", "preencher");
+      expect([confere!("Clínica Aurora"), confere!("Clínica"), confere!("")]).toEqual([true, false, false]);
+    }
+    /** Salva e deixa o servidor falso responder depois. */
+    async function salvar(responder: (fim: Fim) => void): Promise<unknown> {
+      let retorno: unknown = "sem resposta";
+      await act(async () => {
+        void Promise.resolve(acao("dialogo-novo-fluxo-salvar", "salvar").executar(null)).then((r) => { retorno = r; }, () => { retorno = "lancou"; });
+        await vi.waitFor(() => expect(m.criar).toHaveBeenCalled());
+      });
+      expect(retorno).toBe("sem resposta");
+      await act(async () => { responder(m.criar.mock.calls[0]![1] as Fim); });
+      return retorno;
+    }
+
+    it("cria uma vez, só com o nome, e só responde depois do servidor", async () => {
+      await preparar();
+      expect(await salvar((fim) => fim.onSuccess())).toEqual({ aceita: true });
+      expect(m.criar).toHaveBeenCalledOnce();
+      expect(m.criar.mock.calls[0]![0]).toEqual({ name: "Clínica Aurora" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it.each([
+      [new ApiError(409, "conflict", undefined, "r", "Já existe um fluxo com este nome."), { aceita: false, motivo: "validacao" }],
+      [new ApiError(403, "forbidden_role", undefined, "r"), { aceita: false, motivo: "recusada_pelo_produto" }],
+      [new ApiError(502, "internal_error", undefined, "r"), "lancou"],
+      [new TypeError("Failed to fetch"), "lancou"],
+    ])("falha nunca vira sucesso, e o diálogo segue aberto dizendo o porquê: %s", async (erro, esperado) => {
+      await preparar();
+      expect(await salvar((fim) => fim.onError(erro))).toEqual(esperado);
+      expect(screen.getByTestId("new-flow-error")).toHaveTextContent(erro.message);
+      expect(screen.getByLabelText("Nome")).toHaveValue("Clínica Aurora");
+    });
+
+    it("nome repetido depois de o cliente HTTP repetir o envio pode ser da própria gravação: não deu para confirmar", async () => {
+      await preparar();
+      const retorno = await salvar((fim) => {
+        registrarRetentativa({ metodo: "POST", rota: "/api/v1/ai/followup-flows", tentativa: 2, status: 503 });
+        fim.onError(new ApiError(409, "conflict", undefined, "r", "Já existe um fluxo com este nome."));
+      });
+      expect(retorno).toEqual("lancou");
+    });
+
+    it("sem nome, recusa sem chamar o servidor", async () => {
+      await preparar();
+      await act(async () => { await acao("dialogo-novo-fluxo-nome", "preencher").executar(" "); });
+      expect(await acao("dialogo-novo-fluxo-salvar", "salvar").executar(null)).toEqual({ aceita: false, motivo: "recusada_pelo_produto" });
+      expect(m.criar).not.toHaveBeenCalled();
+    });
   });
 
   it("a lista de fluxos de atendimento não registra nada: os controles são de Follow-ups", async () => {

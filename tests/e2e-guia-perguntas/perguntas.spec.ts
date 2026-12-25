@@ -77,9 +77,10 @@ const problemas = (page: Page): Promise<string[]> =>
 const livre = async (page: Page): Promise<void> => {
   await expect.poll(() => problemas(page), { timeout: 5_000 }).toEqual([]);
 };
-interface Chegou { pergunta: string; trechos: { titulo: string; texto: string }[]; cortada: boolean }
+// O mesmo modelo falso atende os planos da bateria de tarefas, que chegam sem `pergunta`.
+interface Chegou { pergunta?: string; trechos: { titulo: string; texto: string }[]; cortada: boolean }
 const noModelo = async (marca: string): Promise<Chegou[]> =>
-  ((await (await fetch(`${process.env.GUIA_MODELO}/visto`)).json()) as Chegou[]).filter((p) => p.pergunta.includes(marca));
+  ((await (await fetch(`${process.env.GUIA_MODELO}/visto`)).json()) as Chegou[]).filter((p) => p.pergunta?.includes(marca));
 /** Letras só: número a máscara do serviço poderia trocar. */
 const marcaNova = (): string => Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
 

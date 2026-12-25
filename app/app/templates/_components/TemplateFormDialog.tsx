@@ -5,7 +5,9 @@ import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X } from "lucide-react";
+import type { RetornoDaAcao } from "@asioguide/react";
 
+import { RECUSADA, acaoDePreencher, salvarPeloGuia } from "@/components/asioguide/acoes";
 import { useAlvo } from "@/components/asioguide/alvo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -283,8 +285,8 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
     setArquivo(file);
   }
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Devolve se foi aceito, para quem salva pelo guia; no erro, rejeita.
+  const gravar = async (): Promise<RetornoDaAcao> => {
     /**
      * A RÉGUA, ANTES DE QUALQUER ESCRITA (#3009). As três seções são opcionais,
      * então o formulário pode chegar aqui sem conteúdo nenhum — e salvar isso
@@ -300,7 +302,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
     });
     if (!leitura.ok) {
       toast.error(t(leitura.motivo));
-      return;
+      return { aceita: false, motivo: "validacao" };
     }
 
     try {
@@ -394,10 +396,38 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
         toast.success(t("Resposta rápida criada."));
       }
       onOpenChange(false);
-    } catch {
+      return { aceita: true };
+    } catch (erro) {
       /* erro já mostrado pelo showApiError */
+      return Promise.reject(erro);
     }
   };
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    gravar().catch(() => {});
+  };
+
+  // [asioguide] Os campos e o salvar, só na CRIAÇÃO: o guia não edita resposta que já existe.
+  const criando = open && !isEdit;
+  const alvoDoTitulo = useAlvo("campo-titulo-da-resposta", "textbox", { preenchido: title !== "" }, criando, {
+    preencher: acaoDePreencher(title, setTitle),
+  });
+  const alvoDoAtalho = useAlvo("campo-atalho-da-resposta", "textbox", { preenchido: shortcut !== "" }, criando, {
+    preencher: acaoDePreencher(shortcut, setShortcut),
+  });
+  const alvoDoTexto = useAlvo("campo-texto-da-resposta", "textbox", { preenchido: body !== "" }, criando, {
+    preencher: acaoDePreencher(body, setBody),
+  });
+  const alvoDeSalvar = useAlvo("salvar-resposta-rapida", "button", undefined, criando, {
+    salvar: {
+      executar: () => {
+        // O plano aprovado só tem os três campos. O resto precisa estar no padrão, senão gravaria o que ninguém aprovou.
+        const alemDoPlano = shared || !mostrarNaBarra || grupoId !== SEM_GRUPO || novas.length > 0 || arquivo !== null;
+        if (!criando || pending || alemDoPlano) return RECUSADA;
+        return salvarPeloGuia(gravar);
+      },
+    },
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -419,6 +449,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
               minLength={1}
               maxLength={80}
               required
+              {...alvoDoTitulo}
             />
           </div>
           {/*
@@ -440,6 +471,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
             placeholder={t("Oi {{primeiro_nome}}, tudo bem?")}
             linhas={5}
             maxLength={4096}
+            alvo={alvoDoTexto}
             ajuda={t("Texto, imagem, vídeo e áudio são opcionais: preencha o que a resposta leva.")}
           />
           <p className="text-xs text-muted-foreground">
@@ -611,6 +643,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
               onChange={(e) => setShortcut(e.target.value)}
               placeholder={t("oi")}
               maxLength={40}
+              {...alvoDoAtalho}
             />
           </div>
           {canShare && (
@@ -648,7 +681,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t("Cancelar")}
             </Button>
-            <Button type="submit" disabled={pending || estourou}>
+            <Button type="submit" disabled={pending || estourou} {...alvoDeSalvar}>
               {isEdit ? t("Salvar") : t("Criar resposta rápida")}
             </Button>
           </DialogFooter>

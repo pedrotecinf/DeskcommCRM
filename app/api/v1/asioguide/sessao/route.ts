@@ -29,7 +29,8 @@
  * JWT `alg: EdDSA` (o único que a porta aceita, `servico/src/asioguide/sessao.py`), com
  * EXATAMENTE os nove campos da seção 5.1 — o schema da sessão recusa campo fora da tabela, então
  * nada de `iat`/`exp`/`sub` padrão. `usuario` é o id interno (uuid), nunca e-mail. `modo_maximo`
- * é `professor` fixo: na prova o guia só aponta, e nenhuma capacidade de escrita é registrada.
+ * é `professor`, a menos que `ASIOGUIDE_MODO_MAXIMO` diga outro E o papel da pessoa esteja em
+ * `ASIOGUIDE_MODO_PAPEIS` (ver `modoMaximoDe`). É um teto: o serviço ainda exige a liberação dele.
  * Validade de 600 s (a porta recusa acima de 630 s).
  *
  * Nada é gravado no banco: emitir o token não muda estado do produto.
@@ -47,7 +48,8 @@ import { logger } from "@/lib/logger";
 
 // Constantes NÃO exportadas: arquivo de rota do App Router só pode exportar os nomes que o Next conhece.
 const VALIDADE_DA_SESSAO_SEGUNDOS = 600;
-const MODO_MAXIMO = "professor";
+const MODOS_COM_EXECUCAO = ["copiloto", "piloto"] as const;
+type ModoMaximo = "professor" | (typeof MODOS_COM_EXECUCAO)[number];
 const PAPEIS_DO_GUIA = ["admin", "manager", "agent"] as const;
 type PapelDoGuia = (typeof PAPEIS_DO_GUIA)[number];
 
@@ -73,6 +75,16 @@ type Ponte =
 
 function ehPapelDoGuia(papel: string): papel is PapelDoGuia {
   return (PAPEIS_DO_GUIA as readonly string[]).includes(papel);
+}
+
+/**
+ * Até onde o guia pode ir com esta pessoa. Qualquer coisa fora do esperado vale `professor`, o modo que não escreve:
+ * modo ausente ou desconhecido, lista vazia, ou lista com um papel que não existe (nada de aproveitar só a metade certa).
+ */
+function modoMaximoDe(papel: PapelDoGuia): ModoMaximo {
+  const modo = MODOS_COM_EXECUCAO.find((m) => m === env.ASIOGUIDE_MODO_MAXIMO.trim());
+  const papeis = env.ASIOGUIDE_MODO_PAPEIS.split(",").map((p) => p.trim());
+  return modo !== undefined && papeis.every(ehPapelDoGuia) && papeis.includes(papel) ? modo : "professor";
 }
 
 /** Lida a cada requisição: trocar a variável e reiniciar basta, sem cache de módulo. */
@@ -184,7 +196,7 @@ export async function POST(req: Request) {
       empresa: org.orgId,
       usuario: user.id,
       papel,
-      modo_maximo: MODO_MAXIMO,
+      modo_maximo: modoMaximoDe(papel),
       origem: ponte.origem,
       versao_produto: ponte.versaoProduto,
       expira,

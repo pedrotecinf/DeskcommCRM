@@ -6,7 +6,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 // [asioguide] Controles do guia nos botões de criação (comecar-de-modelo, novo-fluxo).
-import { useControle, type AtributosAlvo, type Controle } from "@asioguide/react";
+import { useControle, type AcoesDoControle, type AtributosAlvo, type Controle } from "@asioguide/react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -59,7 +59,7 @@ const HANDOFF_EM_PALAVRA: Record<string, string> = {
 // no que a pessoa vê.
 const CONTROLES_DOS_BOTOES = {
   "comecar-de-modelo": { papel: "button", rotulo: "follow_ups.botao.comecar_de_modelo", acoes: ["abrir"] },
-  "novo-fluxo": { papel: "button", rotulo: "follow_ups.botao.novo_fluxo", acoes: ["abrir"] },
+  "novo-fluxo": { papel: "button", rotulo: "follow_ups.botao.novo_fluxo", acoes: ["abrir", "abrir-dialogo"] },
 } as const satisfies Record<string, { papel: string; rotulo: string; acoes: readonly string[] }>;
 
 type IdControleDosBotoes = keyof typeof CONTROLES_DOS_BOTOES;
@@ -68,26 +68,27 @@ type IdControleDosBotoes = keyof typeof CONTROLES_DOS_BOTOES;
  * [asioguide] Registra o botão no mapa do guia ENQUANTO ele está montado e entrega os atributos de
  * alvo ao elemento. Por ser componente (e não hook no corpo do `FlowsList`), quem não vê o botão
  * (`canWrite` falso: papel agent) também não o registra. Sem `ProvedorGuia` o `useControle` fica
- * inerte: não registra nada e devolve o mesmo `data-ag-alvo`. Modo Professor: nada aqui aciona o botão.
+ * inerte: não registra nada e devolve o mesmo `data-ag-alvo`. `acoes` só é chamada por um plano aprovado do guia.
  */
 function AlvoDoGuia({
   id,
+  acoes,
   children,
 }: {
   id: IdControleDosBotoes;
+  acoes?: AcoesDoControle;
   children: (alvo: AtributosAlvo) => ReactNode;
 }): ReactNode {
   const definicao = CONTROLES_DOS_BOTOES[id];
   const controle: Controle = {
+    ...definicao,
     id,
-    papel: definicao.papel,
-    rotulo: definicao.rotulo,
     // Só é registrado o que está montado: botão escondido não é renderizado.
     habilitado: true,
     visivel: true,
     acoes: [...definicao.acoes],
   };
-  const alvo = useControle(controle);
+  const alvo = useControle(controle, undefined, acoes);
   return children(alvo);
 }
 
@@ -166,7 +167,19 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
   const newFlowButton = deAtendimento ? (
     botaoNovoFluxo({})
   ) : (
-    <AlvoDoGuia id="novo-fluxo">{botaoNovoFluxo}</AlvoDoGuia>
+    <AlvoDoGuia
+      id="novo-fluxo"
+      acoes={{
+        "abrir-dialogo": {
+          executar: () => {
+            setDialogOpen(true);
+            return { aceita: true };
+          },
+        },
+      }}
+    >
+      {botaoNovoFluxo}
+    </AlvoDoGuia>
   );
 
   // Importar fica ao lado de "Novo fluxo", sempre como botão secundário: é o

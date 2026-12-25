@@ -70,8 +70,17 @@ export interface RetentativaObservada {
   erro?: string;
 }
 
+let escritas = 0;
+
+/**
+ * [asioguide] Quantas vezes uma escrita já foi repetida nesta página. Quem compara antes e depois de gravar sabe se a
+ * resposta que recebeu é da primeira tentativa ou de uma repetição, que pode ter encontrado o que a primeira gravou.
+ */
+export const escritasRepetidas = (): number => escritas;
+
 /** Registra UM retry. Chamado do único ponto em que a repetição acontece. */
 export function registrarRetentativa(evento: RetentativaObservada): void {
+  if (evento.metodo !== "GET") escritas += 1;
   logger.info(EVENTO_DE_RETENTATIVA, {
     evento: EVENTO_DE_RETENTATIVA,
     metodo: evento.metodo,

@@ -3,8 +3,15 @@
 import { useT } from "@/hooks/i18n/useT";
 import { useState, type ReactNode } from "react";
 // [asioguide] Controles do guia no diálogo de novo fluxo (o diálogo, o campo e os dois botões).
-import { useControle, type AtributosAlvo, type Controle } from "@asioguide/react";
+import {
+  useControle,
+  useEstadoDoControle,
+  type AcaoDoProduto,
+  type AtributosAlvo,
+  type Controle,
+} from "@asioguide/react";
 
+import { RECUSADA, acaoDePreencher, salvarPeloGuia } from "@/components/asioguide/acoes";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,13 +31,17 @@ import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 // continua só no que a pessoa vê.
 const CONTROLES_DO_DIALOGO = {
   "dialogo-novo-fluxo": { papel: "dialog", rotulo: "follow_ups.dialogo.novo_fluxo", acoes: ["fechar"] },
-  "dialogo-novo-fluxo-nome": { papel: "textbox", rotulo: "follow_ups.dialogo.novo_fluxo.nome", acoes: [] },
+  "dialogo-novo-fluxo-nome": { papel: "textbox", rotulo: "follow_ups.dialogo.novo_fluxo.nome", acoes: ["preencher"] },
   "dialogo-novo-fluxo-cancelar": {
     papel: "button",
     rotulo: "follow_ups.dialogo.novo_fluxo.cancelar",
     acoes: ["fechar"],
   },
-  "dialogo-novo-fluxo-salvar": { papel: "button", rotulo: "follow_ups.dialogo.novo_fluxo.salvar", acoes: [] },
+  "dialogo-novo-fluxo-salvar": {
+    papel: "button",
+    rotulo: "follow_ups.dialogo.novo_fluxo.salvar",
+    acoes: ["salvar"],
+  },
 } as const satisfies Record<string, { papel: string; rotulo: string; acoes: readonly string[] }>;
 
 type IdControleDoDialogo = keyof typeof CONTROLES_DO_DIALOGO;
@@ -48,9 +59,8 @@ const ALVO_DO_DIALOGO: AtributosAlvo = { "data-ag-alvo": ID_DO_DIALOGO };
 function controleDoDialogo(id: IdControleDoDialogo, habilitado: boolean): Controle {
   const definicao = CONTROLES_DO_DIALOGO[id];
   return {
+    ...definicao,
     id,
-    papel: definicao.papel,
-    rotulo: definicao.rotulo,
     habilitado,
     // Só é registrado o que está montado: o conteúdo do diálogo fechado não é renderizado.
     visivel: true,
@@ -71,6 +81,9 @@ const SEM_ALVOS: AlvosDoNovoFluxo = { nome: {}, cancelar: {}, salvar: {} };
 interface PropsControlesDoNovoFluxo {
   cancelarHabilitado: boolean;
   salvarHabilitado: boolean;
+  preenchido: boolean;
+  preencher: AcaoDoProduto;
+  salvar: AcaoDoProduto;
   children: (alvos: AlvosDoNovoFluxo) => ReactNode;
 }
 
@@ -79,22 +92,27 @@ interface PropsControlesDoNovoFluxo {
  * só monta o conteúdo com o diálogo aberto, então eles entram no mapa ao abrir e saem ao fechar (ou
  * quando o diálogo inteiro desmonta).
  *
- * Só DESCREVE os controles. O valor digitado no campo nunca vai ao mapa nem a evento (o `Controle`
- * não tem campo de valor), e nada aqui aciona o botão de salvar ou chama a criação do fluxo: o
- * `habilitado` do salvar só espelha o `disabled` que a tela já mostra. Modo Professor.
+ * O valor digitado no campo nunca vai ao mapa nem a evento: o guia só sabe se há algo escrito
+ * (`preenchido`). `preencher` e `salvar` só são chamadas por um plano que a pessoa aprovou, e o
+ * `habilitado` do salvar espelha o `disabled` que a tela já mostra.
  *
  * Sem `ProvedorGuia` o `useControle` fica inerte: não registra e devolve o mesmo `data-ag-alvo`.
  */
 function ControlesDoNovoFluxo({
   cancelarHabilitado,
   salvarHabilitado,
+  preenchido,
+  preencher,
+  salvar: acaoDeSalvar,
   children,
 }: PropsControlesDoNovoFluxo): ReactNode {
   // O retorno é o `ALVO_DO_DIALOGO`, que o `DialogContent` já recebe. Montado = aberto; ao fechar, o controle sai.
   useControle(controleDoDialogo(ID_DO_DIALOGO, true), { aberto: true });
-  const nome = useControle(controleDoDialogo("dialogo-novo-fluxo-nome", true));
+  const nome = useControle(controleDoDialogo("dialogo-novo-fluxo-nome", true), { preenchido }, { preencher });
   const cancelar = useControle(controleDoDialogo("dialogo-novo-fluxo-cancelar", cancelarHabilitado));
-  const salvar = useControle(controleDoDialogo("dialogo-novo-fluxo-salvar", salvarHabilitado));
+  const salvar = useControle(controleDoDialogo("dialogo-novo-fluxo-salvar", salvarHabilitado), undefined, {
+    salvar: acaoDeSalvar,
+  });
 
   return children({ nome, cancelar, salvar });
 }
@@ -113,12 +131,13 @@ export function NewFlowDialog({ open, onOpenChange, surface }: Props) {
   const deAtendimento = surface === "atendimento";
   // [asioguide] Os controles `dialogo-novo-fluxo*` são os de Follow-ups (rótulo `follow_ups.*`).
   const registraNoGuia = !deAtendimento;
+  // Fechado, o conteúdo sai da tela e leva o registro dele: quem diz que fechou é daqui.
+  useEstadoDoControle(ID_DO_DIALOGO, registraNoGuia && !open ? { aberto: false } : undefined);
   const salvarDesabilitado = create.isPending || name.trim().length === 0;
 
   const [erro, setErro] = useState<string | null>(null);
 
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const gravar = (criou?: () => void, falhou?: (err: unknown) => void) => {
     setErro(null);
     create.mutate(
       { name: name.trim(), ...(surface ? { surface } : {}) },
@@ -127,6 +146,7 @@ export function NewFlowDialog({ open, onOpenChange, surface }: Props) {
         setName("");
         setErro(null);
         onOpenChange(false);
+        criou?.();
       },
       // Sem isto o POST podia falhar e o diálogo ficava lá, parado, sem dizer
       // nada: o usuário clica "Criar fluxo" de novo achando que não pegou. O
@@ -138,8 +158,20 @@ export function NewFlowDialog({ open, onOpenChange, surface }: Props) {
             ? t(err.message)
             : t("Não consegui criar o fluxo. Tente de novo."),
         );
+        falhou?.(err);
       },
     });
+  };
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    gravar();
+  };
+  // [asioguide] O mesmo envio do botão, respondendo ao guia só depois do servidor.
+  const salvar: AcaoDoProduto = {
+    executar: () =>
+      salvarDesabilitado
+        ? RECUSADA
+        : salvarPeloGuia(() => new Promise((criou, falhou) => gravar(() => criou({ aceita: true }), falhou))),
   };
 
   // [asioguide] O corpo do diálogo recebe os atributos de alvo; o DOM é o mesmo com ou sem guia.
@@ -209,6 +241,9 @@ export function NewFlowDialog({ open, onOpenChange, surface }: Props) {
           <ControlesDoNovoFluxo
             cancelarHabilitado={!create.isPending}
             salvarHabilitado={!salvarDesabilitado}
+            preenchido={name !== ""}
+            preencher={acaoDePreencher(name, setName)}
+            salvar={salvar}
           >
             {corpo}
           </ControlesDoNovoFluxo>

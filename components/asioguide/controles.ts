@@ -19,7 +19,10 @@ export const CONTROLES_DE_FOLLOW_UPS = [
 
 /** Inbox e Respostas rápidas. */
 export const CONTROLES_DO_ATENDIMENTO = [
+  "campo-atalho-da-resposta",
   "campo-de-resposta",
+  "campo-texto-da-resposta",
+  "campo-titulo-da-resposta",
   "conversa-aberta",
   "dialogo-fechar-conversa",
   "dialogo-resposta-rapida",
@@ -29,6 +32,7 @@ export const CONTROLES_DO_ATENDIMENTO = [
   "modo-nota-interna",
   "modo-responder",
   "nova-resposta-rapida",
+  "salvar-resposta-rapida",
 ] as const;
 
 export const CONTROLES_PUBLICADOS = [...CONTROLES_DE_FOLLOW_UPS, ...CONTROLES_DO_ATENDIMENTO] as const;

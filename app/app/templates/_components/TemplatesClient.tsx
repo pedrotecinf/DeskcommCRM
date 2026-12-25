@@ -99,7 +99,6 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
     onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_KEY }),
   });
   const [formOpen, setFormOpen] = React.useState(false);
-  const alvoDeCriar = useAlvo("nova-resposta-rapida", "button");
   const alvoDaLista = useAlvo("lista-de-respostas", "region");
   const [editing, setEditing] = React.useState<MessageTemplate | null>(null);
   // A ordem que o dedo do operador acabou de desenhar, enquanto o servidor não
@@ -180,6 +179,16 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
     setEditing(null);
     setFormOpen(true);
   };
+  const alvoDeCriar = useAlvo("nova-resposta-rapida", "button", undefined, true, {
+    "abrir-dialogo": {
+      executar: () => {
+        // Com uma edição aberta, abrir a criação jogaria fora o que a pessoa escreveu nela.
+        if (formOpen && editing) return { aceita: false, motivo: "recusada_pelo_produto" };
+        openNew();
+        return { aceita: true };
+      },
+    },
+  });
   const openEdit = (template: MessageTemplate) => {
     setEditing(template);
     setFormOpen(true);
