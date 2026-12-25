@@ -8,7 +8,7 @@ node_modules
 test-results
 tests
 playwright.config.ts
-playwright.guia.config.ts
+playwright.guia*.config.ts
 *.png
 *.log
 .lina
