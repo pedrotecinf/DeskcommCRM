@@ -5,9 +5,8 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FlowsList } from "./_components/FlowsList";
-import { QueueTab } from "./_components/QueueTab";
+// [asioguide] As abas (Fluxos, Fila) viraram componente de cliente controlado, com os controles do guia.
+import { AbasDosFollowUps } from "./_components/AbasDosFollowUps";
 
 export const dynamic = "force-dynamic";
 
@@ -50,18 +49,8 @@ export default async function FollowupFlowsPage() {
           </p>
         </div>
       </header>
-      <Tabs defaultValue="fluxos" className="flex flex-1 flex-col">
-        <TabsList>
-          <TabsTrigger value="fluxos">{t("Fluxos")}</TabsTrigger>
-          <TabsTrigger value="fila">{t("Fila")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="fluxos">
-          <FlowsList initialData={flows} canWrite={canWrite} />
-        </TabsContent>
-        <TabsContent value="fila">
-          <QueueTab canWrite={canWrite} />
-        </TabsContent>
-      </Tabs>
+      {/* [asioguide] */}
+      <AbasDosFollowUps flows={flows} canWrite={canWrite} />
     </div>
   );
 }

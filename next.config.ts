@@ -23,13 +23,27 @@ import { MAX_MEDIA_BYTES } from "./lib/messaging/media/types";
  * Hoje as violações só aparecem no console do navegador (não há coletor). O passo
  * seguinte — endpoint de relatório + `report-to` — está proposto no PR do #5210.
  */
+// [asioguide] A origem do serviço do guia (`NEXT_PUBLIC_ASIOGUIDE_URL`) entra no `connect-src`
+// da observação: sem ela, cada conexão do guia viraria relatório. Só a origem (nunca caminho);
+// vazia ou inválida = nada muda. Pela CSP3, `https://host` também cobre o `wss://` do mesmo host.
+function origemDoAsioguide(): string {
+  const url = (process.env.NEXT_PUBLIC_ASIOGUIDE_URL ?? "").trim();
+  if (url === "") return "";
+  try {
+    const { origin, protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:" ? ` ${origin}` : "";
+  } catch {
+    return "";
+  }
+}
+
 const CSP_EM_OBSERVACAO = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self'${origemDoAsioguide()}`, // [asioguide]
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

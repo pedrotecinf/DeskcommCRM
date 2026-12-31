@@ -786,6 +786,26 @@ const schema = z.object({
    */
   RECADOS_ORIGEM: z.string().optional().default(""),
   RECADOS_CHAVE_PUBLICA: z.string().optional().default(""),
+
+  // [asioguide] Guia do produto (modo Professor por padrão). TODAS opcionais com default vazio, no desenho de
+  // TENANT_PROVISIONING_SECRET: vazio = recurso desligado — `POST /api/v1/asioguide/sessao` responde
+  // 404 e os controles renderizam sem provedor, como uma instalação sem guia. `z.string()` cru e
+  // nunca `.url()`/`required()`: este arquivo lança no import, e uma variável de recurso opcional não
+  // pode derrubar todas as telas. Quem interpreta (e recusa valor torto) é a rota.
+  /** Identificador desta instalação no serviço AsioGuide (campo `instalacao` do token de sessão). */
+  ASIOGUIDE_INSTALACAO_ID: z.string().optional().default(""),
+  /** Chave PRIVADA Ed25519 (PEM PKCS#8) com que a ponte assina o token EdDSA. Nunca vai a log. */
+  ASIOGUIDE_PONTE_CHAVE_PRIVADA: z.string().optional().default(""),
+  /** Origem do app sem caminho (ex.: https://crm.exemplo.com.br); a rota confere o `Origin` contra ela. */
+  ASIOGUIDE_ORIGEM: z.string().optional().default(""),
+  /** Versão do produto que os roteiros conhecem (campo `versao_produto`, ex.: 1.149.0). */
+  ASIOGUIDE_VERSAO_PRODUTO: z.string().optional().default(""),
+  /** Até onde o guia pode ir: `professor` (só ensina), `copiloto` ou `piloto`. Vazia ou outro valor = professor. */
+  ASIOGUIDE_MODO_MAXIMO: z.string().optional().default(""),
+  /** Papéis que recebem o modo acima (`admin,manager,agent`); os outros ficam no professor. Vazia ou torta = todos. */
+  ASIOGUIDE_MODO_PAPEIS: z.string().optional().default(""),
+  /** Endereço do serviço AsioGuide, entregue ao navegador em runtime pelo `<PublicEnvScript/>`. */
+  NEXT_PUBLIC_ASIOGUIDE_URL: z.string().optional().default(""),
 });
 
 let parsed = schema.safeParse(process.env);

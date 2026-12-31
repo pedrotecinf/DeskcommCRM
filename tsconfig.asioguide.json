@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.typecheck.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "components/asioguide/**/*.ts",
+    "components/asioguide/**/*.tsx",
+    "app/api/v1/asioguide/**/*.ts",
+    "app/app/ai/followups/**/*.ts",
+    "app/app/ai/followups/**/*.tsx",
+    "app/app/layout.tsx",
+    "lib/env.ts",
+    "types/**/*.d.ts",
+    "tests/setup/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

@@ -5,7 +5,10 @@ import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X } from "lucide-react";
+import type { RetornoDaAcao } from "@asioguide/react";
 
+import { RECUSADA, acaoDePreencher, salvarPeloGuia } from "@/components/asioguide/acoes";
+import { useAlvo } from "@/components/asioguide/alvo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,6 +125,7 @@ interface UpdateInput {
 export function TemplateFormDialog({ open, onOpenChange, canShare, template, grupos = [] }: Props) {
   const t = useT();
   const isEdit = !!template;
+  const alvoDoDialogo = useAlvo("dialogo-resposta-rapida", "dialog", { aberto: open }, open);
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
   const [shortcut, setShortcut] = React.useState("");
@@ -287,9 +291,9 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
     setArquivo(file);
   }
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (salvandoRef.current || estourou) return;
+  // Devolve se foi aceito, para quem salva pelo guia; no erro, rejeita.
+  const gravar = async (): Promise<RetornoDaAcao> => {
+    if (salvandoRef.current || estourou) return RECUSADA;
     /**
      * A RÉGUA, ANTES DE QUALQUER ESCRITA (#3009). As três seções são opcionais,
      * então o formulário pode chegar aqui sem conteúdo nenhum — e salvar isso
@@ -305,7 +309,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
     });
     if (!leitura.ok) {
       toast.error(t(leitura.motivo));
-      return;
+      return { aceita: false, motivo: "validacao" };
     }
 
     salvandoRef.current = true;
@@ -399,20 +403,48 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
           onOpenChange(false);
         }
         toast.success(t("Resposta rápida criada."));
-        return;
+        return { aceita: true };
       }
       onOpenChange(false);
-    } catch {
+      return { aceita: true };
+    } catch (erro) {
       /* erro já mostrado pelo showApiError */
+      return Promise.reject(erro);
     } finally {
       salvandoRef.current = false;
       setPending(false);
     }
   };
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    gravar().catch(() => {});
+  };
+
+  // [asioguide] Os campos e o salvar, só na CRIAÇÃO: o guia não edita resposta que já existe.
+  const criando = open && !isEdit;
+  const alvoDoTitulo = useAlvo("campo-titulo-da-resposta", "textbox", { preenchido: title !== "" }, criando, {
+    preencher: acaoDePreencher(title, setTitle),
+  });
+  const alvoDoAtalho = useAlvo("campo-atalho-da-resposta", "textbox", { preenchido: shortcut !== "" }, criando, {
+    preencher: acaoDePreencher(shortcut, setShortcut),
+  });
+  const alvoDoTexto = useAlvo("campo-texto-da-resposta", "textbox", { preenchido: body !== "" }, criando, {
+    preencher: acaoDePreencher(body, setBody),
+  });
+  const alvoDeSalvar = useAlvo("salvar-resposta-rapida", "button", undefined, criando, {
+    salvar: {
+      executar: () => {
+        // O plano aprovado só tem os três campos. O resto precisa estar no padrão, senão gravaria o que ninguém aprovou.
+        const alemDoPlano = shared || !mostrarNaBarra || grupoId !== SEM_GRUPO || novas.length > 0 || arquivo !== null;
+        if (!criando || pending || alemDoPlano) return RECUSADA;
+        return salvarPeloGuia(gravar);
+      },
+    },
+  });
 
   return (
     <Dialog open={open} onOpenChange={mudarAbertura}>
-      <DialogContent disableCloseButton={pending}>
+      <DialogContent disableCloseButton={pending} {...alvoDoDialogo}>
         <DialogHeader>
           <DialogTitle>{isEdit ? t("Editar resposta rápida") : t("Nova resposta rápida")}</DialogTitle>
           <DialogDescription>
@@ -431,6 +463,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
                 minLength={1}
                 maxLength={80}
                 required
+                {...alvoDoTitulo}
               />
             </div>
             {/*
@@ -452,6 +485,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
               placeholder={t("Oi {{primeiro_nome}}, tudo bem?")}
               linhas={5}
               maxLength={4096}
+              alvo={alvoDoTexto}
               ajuda={t("Texto, imagem, vídeo e áudio são opcionais: preencha o que a resposta leva.")}
             />
             <p className="text-xs text-muted-foreground">
@@ -623,6 +657,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
                 onChange={(e) => setShortcut(e.target.value)}
                 placeholder={t("oi")}
                 maxLength={40}
+                {...alvoDoAtalho}
               />
             </div>
             {canShare && (
@@ -660,7 +695,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
               <Button type="button" variant="ghost" onClick={() => mudarAbertura(false)}>
                 {t("Cancelar")}
               </Button>
-              <Button type="submit" disabled={pending || estourou}>
+              <Button type="submit" disabled={pending || estourou} {...alvoDeSalvar}>
                 {isEdit ? t("Salvar") : t("Criar resposta rápida")}
               </Button>
             </DialogFooter>

@@ -62,6 +62,7 @@
     "@ai-sdk/anthropic": "^4.0.78",
     "@ai-sdk/google": "^4.0.18",
     "@ai-sdk/openai": "^4.0.144",
+    "@asioguide/react": "file:vendor/asioguide/asioguide-react-1.0.0.tgz",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
     "@hello-pangea/dnd": "^18.0.1",

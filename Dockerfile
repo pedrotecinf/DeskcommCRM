@@ -8,6 +8,8 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 COPY package.json pnpm-lock.yaml ./
 COPY patches ./patches
+# [asioguide] Os .tgz do SDK do guia (file: no package.json) precisam existir antes do install.
+COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile
 
 # ---- build: gera .next/standalone ----
