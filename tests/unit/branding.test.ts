@@ -365,6 +365,12 @@ const MARCA_CONGELADA: Record<string, EntradaDeMarca> = {
       "id do produto no catálogo do guia, que o teste entrega ao conferidor de controles para escolher os roteiros. Não é texto de tela, e trocar deixa o teste sem roteiro nenhum para conferir",
     marcas: ["deskcomm"],
   },
+  "app/app/ai/followups/_components/controles.asioguide.test.tsx": {
+    categoria: "DEV",
+    motivo:
+      "id do produto no catálogo do guia, que o teste entrega ao conferidor de controles para escolher os roteiros. Não é texto de tela, e trocar deixa o teste sem roteiro nenhum para conferir",
+    marcas: ["deskcomm"],
+  },
 
   // ─── PADRAO — a marca padrão precisa existir em algum lugar. ───
   "lib/branding.ts": {

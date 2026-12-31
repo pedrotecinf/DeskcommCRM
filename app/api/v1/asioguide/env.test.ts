@@ -71,7 +71,7 @@ describe("variáveis do AsioGuide em lib/env.ts", () => {
   });
 
   it("preenchidas: os valores passam intactos", async () => {
-    process.env.ASIOGUIDE_INSTALACAO_ID = "deskcomm-teste";
+    process.env.ASIOGUIDE_INSTALACAO_ID = "crm-teste";
     process.env.ASIOGUIDE_PONTE_CHAVE_PRIVADA = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
     process.env.ASIOGUIDE_ORIGEM = "https://crm.exemplo.com.br";
     process.env.ASIOGUIDE_VERSAO_PRODUTO = "1.149.0";
@@ -79,7 +79,7 @@ describe("variáveis do AsioGuide em lib/env.ts", () => {
 
     const env = await carregarEnv();
 
-    expect(env.ASIOGUIDE_INSTALACAO_ID).toBe("deskcomm-teste");
+    expect(env.ASIOGUIDE_INSTALACAO_ID).toBe("crm-teste");
     expect(env.ASIOGUIDE_PONTE_CHAVE_PRIVADA).toContain("BEGIN PRIVATE KEY");
     expect(env.ASIOGUIDE_ORIGEM).toBe("https://crm.exemplo.com.br");
     expect(env.ASIOGUIDE_VERSAO_PRODUTO).toBe("1.149.0");

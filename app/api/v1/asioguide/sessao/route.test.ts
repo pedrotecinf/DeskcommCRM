@@ -45,7 +45,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 const ORIGEM = "https://crm.exemplo.com.br";
-const INSTALACAO = "deskcomm-fork-prova";
+const INSTALACAO = "crm-fork-prova";
 const VERSAO = "1.149.0";
 const USUARIO = "11111111-1111-4111-8111-111111111111";
 const EMPRESA = "22222222-2222-4222-8222-222222222222";

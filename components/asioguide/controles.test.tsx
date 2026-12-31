@@ -54,9 +54,14 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({ user: { id: "u-1", role: "agent" }, activeOrg: { orgId: m.ORG, role: "agent" } }),
   usePermission: () => true,
   usePaisDaOrgAtiva: () => "BR",
+  useCapacidadesLigadas: () => [],
 }));
 const LISTA = vi.hoisted(() => ({ data: { pages: [{ data: [] as unknown[] }] }, realtimeStatus: "ok" }));
-vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({ useConversationsRealtime: () => LISTA }));
+vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useConversationsRealtime: () => LISTA,
+  // Sem busca ativa, o bloco CONTATOS não consulta e fica sem dado.
+  useContatosDaBusca: () => ({ ...LISTA, data: undefined }),
+}));
 // Leem rede e não têm controle do guia.
 vi.mock("@/components/inbox/ConversationList", () => ({
   ConversationList: ({ onSelect }: { onSelect: (id: string) => void }) => <button onClick={() => onSelect(m.CONVERSA)}>Abrir conversa</button>,
