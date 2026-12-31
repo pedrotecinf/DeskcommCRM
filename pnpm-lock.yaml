@@ -401,7 +401,7 @@ packages:
     engines: {node: '>=10'}
 
   '@asioguide/react@file:vendor/asioguide/asioguide-react-1.0.0.tgz':
-    resolution: {integrity: sha512-icw77tQXTCTRWLdmfvelBn6FZVmrf8xR3/eJwHoytkWHPBD3c70CauXq2Glm2HjrG4NVbMRrwqA3DcCyEeV9tg==, tarball: file:vendor/asioguide/asioguide-react-1.0.0.tgz}
+    resolution: {integrity: sha512-VrMvEWAV573TNFmeeI3dGm+ew+JJvSkoisr/aknUl7anptIGNtmB9osLYPzfL0c+B83zhHuFSNq1KVJtVb0zVA==, tarball: file:vendor/asioguide/asioguide-react-1.0.0.tgz}
     version: 1.0.0
     peerDependencies:
       '@types/react': ^19.0.0
